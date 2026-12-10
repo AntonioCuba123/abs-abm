@@ -1,53 +1,67 @@
-# Demo Video Script: abs ABM for Startup Validation (1 minute)
+# Demo Video Script: abs-abm, rehearse your price before you launch (1 minute)
 
-## Scene 1: Introduction (0:00-0:05)
-**Visual:** On-screen title: "abs: Validating Startups with ABM"
-**Audio:** "Today I'm going to validate a startup idea in under a minute using agent-based simulation..."
+Every command and output below is real (`--seed 1`, so you can reproduce it). The story: a $49 tool with a $20 unit cost. You believe customers would pay between $40 and $90.
 
-## Scene 2: Quick run (0:05-0:20)
-**Visual:** Terminal showing a Node.js command
+## Scene 1: The problem (0:00-0:07)
+**Visual:** On-screen title: "Which price do I launch with?"
+**Audio:** "You are about to launch a product. Guessing the price is expensive. Let's rehearse it with synthetic customers first."
+
+## Scene 2: One price (0:07-0:20)
+**Visual:** Terminal
 **Code:**
 ```bash
 git clone https://github.com/AntonioCuba123/abs-abm && cd abs-abm
+node src/cli.js 49 --wtp 40,90 --cost 20 --seed 1
 ```
-**Audio:** "First I clone the repository..."
-
-**Code:**
-```javascript
-const { quickValidate } = require('./src/simulation');
-const result = quickValidate(49);
-console.log('PMF Score:', result.pmfScore + '%');
+**Output (excerpt):**
 ```
-**Audio:** "I run a quick validation at a $49 price..."
-
-## Scene 3: Results (0:20-0:35)
-**Visual:** Screen with the formatted results
-**Output:**
+PMF Score: 86.67%
+Buy: 26 of 30 agents (maybe: 4, no-buy: 0)
+Expected profit per potential customer: $25.13 (unit margin $29.00)
 ```
-PMF Score: 56.67%
-Buy: 17 of 30
-Price deviation abs: $13.07
-Features deviation abs: 3.9
-```
-*(Sample output: the result is random and varies on every run.)*
-**Audio:** "I get my PMF Score of 56.67%... with 17 of 30 agents interested..."
+**Audio:** "One command: at $49, 26 of 30 synthetic customers buy and each potential customer is worth $25 of profit. No installation: it has no dependencies."
 
-## Scene 4: Interpretation (0:35-0:45)
-**Visual:** Arrows and comments on screen
-**On-screen text:**
-- "✅ PMF in progress"
-- "⚠️ Try a $50 price"
-- "📊 $13 deviation"
-**Audio:** "It's in the middle range... I'll try $50 to see if it improves..."
-
-## Scene 5: Conclusion (0:45-1:00)
-**Visual:** Back to the project title
+## Scene 3: The best price (0:20-0:33)
+**Visual:** Terminal, the profit bars grow
 **Code:**
 ```bash
-# Try another price
-quickValidate(50)
+node src/cli.js sweep 40 90 --step 10 --wtp 40,90 --cost 20 --seed 1
 ```
-**Audio:** "And at $50 we would get a better PMF. That's how easy it is to validate ideas before building."
+**Output (excerpt):**
+```
+     $50   80.2%    $40.08    $24.05  ████████████████████████ ◀ max revenue, max profit
+     $60   58.9%    $35.34    $23.56  ████████████████████████
+Price that maximizes profit:   $50  ($24.05 per potential customer)
+```
+**Audio:** "Sweep the whole range: profit peaks around $50. Notice $60 earns almost the same with fewer customers."
 
-**Closing text:** "abs on GitHub: github.com/AntonioCuba123/abs-abm"
-**Audio:** "Try abs and avoid building something nobody wants."
+## Scene 4: What if I am wrong? (0:33-0:47)
+**Visual:** Terminal, three WTP ranges appear
+**Code:**
+```bash
+node src/cli.js sweep 40 90 --step 10 --cost 20 --wtp-grid "40,90;30,70;50,110" --seed 1
+```
+**Output (excerpt):**
+```
+Best worst case: $50 (profit is at least $14.97 in every scenario)
+The best price moves from $50 to $60 depending on the WTP range: the assumption matters, so check it against real customers.
+```
+**Audio:** "The big assumption is how much people will pay. Try three versions of it: $50 holds up in all of them."
+
+## Scene 5: After a real week (0:47-0:57)
+**Visual:** Terminal
+**Code:**
+```bash
+node src/cli.js check 49 --buyers 31 --total 200 --wtp 40,90
+```
+**Output (excerpt):**
+```
+✘ Mismatch: your real conversion is below almost every simulated cohort
+  For example --wtp 23.87,53.71 instead of 40,90.
+```
+**Audio:** "Launch, then tell it what really happened: 31 of 200 bought. The simulation says your WTP assumption was too high, and by how much."
+
+## Scene 6: Conclusion (0:57-1:00)
+**Visual:** Back to the project title
+**Closing text:** "abs-abm on GitHub: github.com/AntonioCuba123/abs-abm"
+**Audio:** "A rehearsal, not a crystal ball: use it to pick two or three prices, then test them with real people."
