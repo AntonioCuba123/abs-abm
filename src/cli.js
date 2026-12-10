@@ -1,32 +1,32 @@
 #!/usr/bin/env node
 // CLI:
-//   abs <precio> [tolerancia] [opciones]
-//   abs sweep <min> <max> [--step N] [--runs N] [opciones]
+//   abs <price> [tolerance] [options]
+//   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
 const { quickValidate, sweepPrices, summarizeWtp } = require('./simulation');
 const { parseWtpCsv } = require('./data');
 
-const USAGE = `Uso:
-  abs <precio> [tolerancia] [opciones]            Evalúa un precio
-  abs sweep <min> <max> [--step N] [--runs N]     Barre un rango de precios y marca el óptimo
+const USAGE = `Usage:
+  abs <price> [tolerance] [options]               Evaluate one price
+  abs sweep <min> <max> [--step N] [--runs N]     Sweep a price range and mark the optimum
 
-Opciones:
-  --features "Feature A,Feature B"   features que ofreces (si no, solo se evalúa el precio)
-  --wtp MIN,MAX                      rango de lo que paga tu cliente (por defecto 30,80)
+Options:
+  --features "Feature A,Feature B"   features you offer (if omitted, only price is evaluated)
+  --wtp MIN,MAX                      range of what your customers would pay (default 30,80)
   --wtp-file FILE.csv                observed WTP responses (one number per line, or a CSV column)
   --wtp-col NAME|N                   which CSV column holds the WTP (name or 1-based index)
   --smooth                           smooth the observed WTP distribution (helps with small samples)
-  --cost N                           costo unitario: muestra ganancia esperada
-  --seed N                           semilla (resultado reproducible)
+  --cost N                           unit cost: shows expected profit
+  --seed N                           seed (reproducible result)
 
-Ejemplos:
+Examples:
   abs 49
   abs 49 20
-  abs 150 --wtp 100,300        # cliente que paga entre $100 y $300
-  abs 49 --cost 20             # con costo unitario de $20: muestra la ganancia esperada
+  abs 150 --wtp 100,300        # customers who would pay between $100 and $300
+  abs 49 --cost 20             # with a $20 unit cost: shows expected profit
   abs 49 --features "Feature A,Feature B" --seed 42
-  abs sweep 20 100 --cost 20   # curva de precios y precio óptimo por ingreso y por ganancia
-  abs sweep 5 15 --wtp-file survey.csv --cost 3   # usa respuestas reales en vez de un rango supuesto`;
+  abs sweep 20 100 --cost 20   # price curve and optimal price by revenue and by profit
+  abs sweep 5 15 --wtp-file survey.csv --cost 3   # use real survey answers instead of an assumed range`;
 
 function fail(msg) {
   console.error((msg ? msg + '\n' : '') + USAGE);
@@ -38,12 +38,12 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
   const n = Number(v);
   const okMin = exclusive ? n > min : n >= min;
   if (!Number.isFinite(n) || !okMin || (integer && !Number.isInteger(n))) {
-    fail(`${name} debe ser un número ${integer ? 'entero ' : ''}${exclusive ? 'mayor que' : 'mayor o igual que'} ${min}`);
+    fail(`${name} must be ${integer ? 'an integer ' : 'a number '}${exclusive ? 'greater than' : 'greater than or equal to'} ${min}`);
   }
   return n;
 };
 
-// ---- Parseo de argumentos --------------------------------------------------
+// ---- Argument parsing --------------------------------------------------
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
@@ -53,7 +53,7 @@ for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (WITH_VALUE.has(a)) {
     const v = args[++i];
-    if (v === undefined) fail(`Falta el valor de ${a}`);
+    if (v === undefined) fail(`Missing value for ${a}`);
     opts[a.slice(2)] = v;
   } else if (a === '--smooth') {
     opts.smooth = true;
@@ -61,7 +61,7 @@ for (let i = 0; i < args.length; i++) {
     console.log(USAGE);
     process.exit(0);
   } else if (a.startsWith('--')) {
-    fail(`Opción desconocida: ${a}`);
+    fail(`Unknown option: ${a}`);
   } else {
     positional.push(a);
   }
@@ -70,13 +70,13 @@ for (let i = 0; i < args.length; i++) {
 let features;
 if (opts.features !== undefined) {
   features = opts.features.split(',').map(f => f.trim()).filter(Boolean);
-  if (features.length === 0) fail('--features necesita al menos una feature');
+  if (features.length === 0) fail('--features needs at least one feature');
 }
 let wtpRange;
 if (opts.wtp !== undefined) {
   wtpRange = opts.wtp.split(',').map(Number);
   if (wtpRange.length !== 2 || !wtpRange.every(Number.isFinite) || wtpRange[0] < 0 || wtpRange[0] >= wtpRange[1]) {
-    fail('--wtp debe ser MIN,MAX con 0 <= MIN < MAX (ej. --wtp 100,300)');
+    fail('--wtp must be MIN,MAX with 0 <= MIN < MAX (e.g. --wtp 100,300)');
   }
 }
 const unitCost = opts.cost !== undefined ? num(opts.cost, '--cost', { exclusive: false }) : undefined;
@@ -113,16 +113,16 @@ function printWtpInfo() {
 let seed;
 if (opts.seed !== undefined) {
   seed = Number(opts.seed);
-  if (!Number.isInteger(seed)) fail('--seed debe ser un número entero');
+  if (!Number.isInteger(seed)) fail('--seed must be an integer');
 }
 const persona = wtpRange ? { wtpRange } : {};
 
-// ---- Subcomando: sweep -------------------------------------------------------
+// ---- Subcommand: sweep -------------------------------------------------------
 if (positional[0] === 'sweep') {
-  if (positional.length !== 3) fail('sweep necesita <min> y <max>');
+  if (positional.length !== 3) fail('sweep needs <min> and <max>');
   const minPrice = num(positional[1], '<min>');
   const maxPrice = num(positional[2], '<max>');
-  if (maxPrice <= minPrice) fail('<max> debe ser mayor que <min>');
+  if (maxPrice <= minPrice) fail('<max> must be greater than <min>');
   const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 100;
   const step = opts.step !== undefined ? num(opts.step, '--step') : undefined;
 
@@ -141,42 +141,42 @@ if (positional[0] === 'sweep') {
   const BAR = 24;
 
   const w = wtpRange || [30, 80];
-  console.log(`Barrido de precios $${minPrice}–$${maxPrice} · ${res.points.length} precios · ${runs} corridas × 30 agentes · ${wtpInfo ? 'WTP observado' : `WTP $${w[0]}–$${w[1]}`}` +
-    (hasCost ? ` · costo ${money(unitCost)}` : '') + (features ? ` · features: ${features.join(', ')}` : ''));
+  console.log(`Price sweep $${minPrice}–$${maxPrice} · ${res.points.length} prices · ${runs} runs × 30 agents · ${wtpInfo ? 'observed WTP' : `WTP $${w[0]}–$${w[1]}`}` +
+    (hasCost ? ` · cost ${money(unitCost)}` : '') + (features ? ` · features: ${features.join(', ')}` : ''));
   printWtpInfo();
   console.log('');
-  console.log(`${'Precio'.padStart(8)} ${'PMF'.padStart(7)} ${'Ingreso'.padStart(9)}` + (hasCost ? ` ${'Ganancia'.padStart(9)}` : '') + `  Barra: ${hasCost ? 'ganancia' : 'ingreso'}`);
+  console.log(`${'Price'.padStart(8)} ${'PMF'.padStart(7)} ${'Revenue'.padStart(9)}` + (hasCost ? ` ${'Profit'.padStart(9)}` : '') + `  Bar: ${hasCost ? 'profit' : 'revenue'}`);
   for (const p of res.points) {
     const bar = '█'.repeat(maxVal > 0 ? Math.round(Math.max(p[metric], 0) / maxVal * BAR) : 0);
-    const marks = [p.price === bestRev ? 'ingreso máx' : '', hasCost && p.price === bestProfit ? 'ganancia máx' : ''].filter(Boolean).join(', ');
+    const marks = [p.price === bestRev ? 'max revenue' : '', hasCost && p.price === bestProfit ? 'max profit' : ''].filter(Boolean).join(', ');
     console.log(`${('$' + p.price).padStart(8)} ${(p.pmfScore.toFixed(1) + '%').padStart(7)} ${money(p.expectedRevenue).padStart(9)}` +
       (hasCost ? ` ${money(p.expectedProfit).padStart(9)}` : '') + `  ${bar.padEnd(BAR)}${marks ? ' ◀ ' + marks : ''}`);
   }
   console.log('');
-  console.log(`Precio que maximiza el ingreso:  $${bestRev}  (${money(res.best.revenue.expectedRevenue)} por cliente potencial)`);
+  console.log(`Price that maximizes revenue:  $${bestRev}  (${money(res.best.revenue.expectedRevenue)} per potential customer)`);
   if (hasCost) {
     if (res.best.profit.expectedProfit > 0) {
-      console.log(`Precio que maximiza la ganancia: $${bestProfit}  (${money(res.best.profit.expectedProfit)} por cliente potencial)`);
+      console.log(`Price that maximizes profit:   $${bestProfit}  (${money(res.best.profit.expectedProfit)} per potential customer)`);
     } else {
-      console.log('⚠ Ningún precio de este rango deja ganancia positiva con ese costo y ese WTP.');
+      console.log('⚠ No price in this range yields a positive profit with that cost and WTP.');
     }
   }
   if (res.plateau.min !== null) {
-    console.log(`Zona casi óptima (≥98% del máximo de ${hasCost ? 'ganancia' : 'ingreso'}): $${res.plateau.min}–$${res.plateau.max}`);
+    console.log(`Near-optimal zone (≥98% of max ${hasCost ? 'profit' : 'revenue'}): $${res.plateau.min}–$${res.plateau.max}`);
   }
   const firstPrice = res.points[0].price;
   const lastPrice = res.points[res.points.length - 1].price;
   if (lastPrice < maxPrice) {
-    console.log(`ℹ Con --step ${step ?? 'automático'} el último precio evaluado es $${lastPrice} (pediste hasta $${maxPrice}).`);
+    console.log(`ℹ With --step ${step ?? 'auto'} the last price evaluated is $${lastPrice} (you asked for up to $${maxPrice}).`);
   }
   if ([bestRev, bestProfit].some(p => p !== undefined && (p === firstPrice || p === lastPrice))) {
-    console.log('⚠ El óptimo cae en un extremo del rango evaluado: amplíalo para confirmar que no hay uno mejor fuera.');
+    console.log('⚠ The optimum is at an end of the evaluated range: widen it to confirm there is no better price outside.');
   }
-  console.log(`(Semilla base ${seed === undefined ? 1 : seed}: el barrido es reproducible)`);
+  console.log(`(Base seed ${seed === undefined ? 1 : seed}: the sweep is reproducible)`);
   process.exit(0);
 }
 
-// ---- Precio único --------------------------------------------------------------
+// ---- Single price --------------------------------------------------------------
 const price = Number(positional[0]);
 const tolerance = positional[1] !== undefined ? Number(positional[1]) : 15;
 
@@ -185,18 +185,18 @@ if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(tolerance) || tole
 }
 
 const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, seed, wtpSamples, wtpSmoothing });
-console.log(`Precio: $${price}`);
+console.log(`Price: $${price}`);
 if (features) console.log(`Features: ${features.join(', ')}`);
-if (wtpRange) console.log(`WTP simulado: $${wtpRange[0]}–$${wtpRange[1]}`);
+if (wtpRange) console.log(`Simulated WTP: $${wtpRange[0]}–$${wtpRange[1]}`);
 printWtpInfo();
 console.log(`PMF Score: ${r.pmfScore}%`);
-console.log(`Buy: ${r.buyCount} de ${r.totalAgents} agentes (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
+console.log(`Buy: ${r.buyCount} of ${r.totalAgents} agents (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
 console.log(`Quality Score: ${r.qualityScore}%`);
-console.log(`Ingreso esperado por cliente potencial: ${money(r.expectedRevenue)}`);
+console.log(`Expected revenue per potential customer: ${money(r.expectedRevenue)}`);
 if (unitCost !== undefined) {
-  console.log(`Ganancia esperada por cliente potencial: ${money(r.expectedProfit)} (margen unitario ${money(price - unitCost)})`);
-  if (price < unitCost) console.log('⚠ El precio es menor que el costo: cada venta pierde dinero.');
+  console.log(`Expected profit per potential customer: ${money(r.expectedProfit)} (unit margin ${money(price - unitCost)})`);
+  if (price < unitCost) console.log('⚠ The price is below the cost: every sale loses money.');
 }
 console.log(seed !== undefined
-  ? `(Semilla ${seed}: el resultado es reproducible)`
-  : '(Resultado estocástico: varía entre corridas; usa --seed N para fijarlo)');
+  ? `(Seed ${seed}: the result is reproducible)`
+  : '(Stochastic result: varies between runs; use --seed N to fix it)');

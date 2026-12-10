@@ -3,59 +3,59 @@
 // ==========================================
 
 /**
- * Clase Agente - Representa a un usuario tipo
+ * Agent class - represents a typical user
  */
 class UserAgent {
   constructor(id, wtp, featuresNeeded, tolerance) {
     this.id = id;
-    this.wtp = wtp; // Willingness to Pay - máximo que pagaría
-    this.featuresNeeded = featuresNeeded; // Array de features que necesita
-    this.tolerance = tolerance; // Margen de error aceptable
+    this.wtp = wtp; // Willingness to Pay - the most they would pay
+    this.featuresNeeded = featuresNeeded; // Array of features they need
+    this.tolerance = tolerance; // Acceptable margin of error
     this.decision = null; // 'buy', 'maybe', 'no-buy'
     this.priceDeviation = 0; // abs(WTP - price)
     this.featuresDeviation = 0; // abs(needed - offered)
-    this.priceDeviationRel = 0; // |WTP - precio| / max(WTP, precio), en [0, 1)
-    this.featuresCoverage = 1; // fracción de features necesarias que se ofrecen (0-1)
+    this.priceDeviationRel = 0; // |WTP - price| / max(WTP, price), in [0, 1)
+    this.featuresCoverage = 1; // fraction of the needed features that are offered (0-1)
   }
   
   /**
-   * Evalúa la propuesta de la startup
-   * @param {number} price - Precio de la propuesta
-   * @param {Array} featuresOffered - Features que ofrece la startup
+   * Evaluates the startup's proposal
+   * @param {number} price - Price of the proposal
+   * @param {Array} featuresOffered - Features the startup offers
    */
   evaluateProposition(price, featuresOffered, minFeatureCoverage = 0.5) {
-    // CÁLCULO ABS: Desviación de precio (distancia absoluta, para métricas de ajuste)
+    // ABS calculation: price deviation (absolute distance, for fit metrics)
     this.priceDeviation = Math.abs(this.wtp - price);
-    // Desviación relativa (0-1): normaliza por el mayor de WTP y precio; base del qualityScore
+    // Relative deviation (0-1): normalized by the larger of WTP and price; basis of qualityScore
     this.priceDeviationRel = this.priceDeviation / Math.max(this.wtp, price);
-    // Sobreprecio: cuánto EXCEDE el precio al WTP (0 si el precio es igual o menor).
-    // Un precio por debajo del WTP nunca desalienta la compra.
+    // Overpay: how much the price EXCEEDS the WTP (0 if the price is equal or lower).
+    // A price below the WTP never discourages buying.
     const overpay = Math.max(0, price - this.wtp);
 
     if (Array.isArray(featuresOffered)) {
-      // CÁLCULO ABS: Desviación de features
+      // ABS calculation: features deviation
       const offeredSet = new Set(featuresOffered);
       const neededSet = new Set(this.featuresNeeded);
       const commonFeatures = [...neededSet].filter(x => offeredSet.has(x));
       const missingFeatures = [...neededSet].filter(x => !offeredSet.has(x));
 
-      // Features deviation: cuántas faltan + features extra normalizado (solo métrica de ajuste)
+      // Features deviation: how many are missing + extra features, normalized (fit metric only)
       this.featuresDeviation = missingFeatures.length + (featuresOffered.length - commonFeatures.length) * 0.5;
-      // Cobertura: fracción de lo que el agente necesita que tu producto sí ofrece (0-1)
+      // Coverage: fraction of what the agent needs that your product does offer (0-1)
       this.featuresCoverage = neededSet.size === 0 ? 1 : commonFeatures.length / neededSet.size;
     } else {
-      // Sin features declaradas: no se evalúan (validación solo por precio)
+      // No features declared: they are not evaluated (price-only validation)
       this.featuresDeviation = 0;
       this.featuresCoverage = 1;
     }
 
-    // REGLA DE DECISIÓN
-    //  - buy:    puede pagar el precio (precio <= WTP) y tu producto cubre al menos
-    //            `minFeatureCoverage` de las features que necesita
-    //  - maybe:  no cumple del todo pero está cerca: sobreprecio <= 2x tolerancia y
-    //            cobertura >= la mitad de la exigida
-    //  - no-buy: precio muy por encima de su WTP o faltan demasiadas features
-    const priceOk = overpay === 0; // puede pagarlo: precio <= WTP
+    // DECISION RULE
+    //  - buy:    can pay the price (price <= WTP) and your product covers at least
+    //            `minFeatureCoverage` of the features they need
+    //  - maybe:  does not fully qualify but is close: overpay <= 2x tolerance and
+    //            coverage >= half of the required one
+    //  - no-buy: price far above their WTP or too many features missing
+    const priceOk = overpay === 0; // can afford it: price <= WTP
     const featuresOk = this.featuresCoverage >= minFeatureCoverage;
 
     if (priceOk && featuresOk) {
@@ -69,10 +69,10 @@ class UserAgent {
 }
 
 /**
- * Generador pseudoaleatorio con semilla (mulberry32).
- * Misma semilla => misma secuencia => resultados reproducibles.
+ * Seeded pseudo-random generator (mulberry32).
+ * Same seed => same sequence => reproducible results.
  * @param {number} seed
- * @returns {function(): number} función que devuelve un número en [0, 1)
+ * @returns {function(): number} function returning a number in [0, 1)
  */
 function createRng(seed) {
   let a = seed >>> 0;
@@ -85,11 +85,11 @@ function createRng(seed) {
   };
 }
 
-/** Devuelve `value` si es un número finito > 0 (y entero si `integer`); `fallback` si es undefined; si no, lanza RangeError. */
+/** Returns `value` if it is a finite number > 0 (and an integer if `integer`); `fallback` if undefined; otherwise throws RangeError. */
 function positiveNumber(value, name, fallback, integer = false) {
   if (value === undefined) return fallback;
   if (!Number.isFinite(value) || value <= 0 || (integer && !Number.isInteger(value))) {
-    throw new RangeError(`${name} inválido: ${value}. Debe ser un número ${integer ? 'entero ' : ''}mayor que 0`);
+    throw new RangeError(`invalid ${name}: ${value}. Must be ${integer ? 'an integer ' : 'a number '}greater than 0`);
   }
   return value;
 }
@@ -134,8 +134,8 @@ const FEATURE_POOL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Featu
 const DEFAULT_WTP_RANGE = [30, 80];
 
 /**
- * Copia mezclada de una lista (Fisher-Yates: todas las permutaciones equiprobables).
- * No modifica la original.
+ * Shuffled copy of a list (Fisher-Yates: all permutations equally likely).
+ * Does not modify the original.
  */
 function shuffle(list, rng) {
   const a = [...list];
@@ -147,37 +147,37 @@ function shuffle(list, rng) {
 }
 
 /**
- * Ejecuta la simulación ABM `abs` con configuración de ICP (Ideal Customer Profile)
- * @param {object} [config={}] - Configuración de la simulación (opcional)
- * @param {object} [config.persona={}] - Perfil de cliente ideal (buyer persona)
- * @param {number} [config.price=49] - Precio a validar (en dólares, > 0)
- * @param {string[]} [config.featuresOffered] - Features que ofrece la startup. Si se omite, las features no se evalúan (solo precio); si se da, `[]` significa que no ofreces ninguna
- * @param {number} [config.minFeatureCoverage=0.5] - Fracción (0-1) de las features que necesita un agente que debes cubrir para que compre
- * @param {number} [config.numAgents=50] - Número de agentes a simular (entero >= 1)
- * @param {number} [config.tolerance=15] - Margen de error aceptable
- * @param {number} [config.unitCost] - Costo por unidad vendida (>= 0). Si se da, el resultado incluye `expectedProfit`
- * @param {number} [config.seed] - Semilla opcional: con la misma semilla el resultado es idéntico entre corridas
+ * Runs the `abs` ABM simulation with an ICP (Ideal Customer Profile) configuration
+ * @param {object} [config={}] - Simulation configuration (optional)
+ * @param {object} [config.persona={}] - Ideal customer profile (buyer persona)
+ * @param {number} [config.price=49] - Price to validate (in dollars, > 0)
+ * @param {string[]} [config.featuresOffered] - Features the startup offers. If omitted, features are not evaluated (price only); if given, `[]` means you offer none
+ * @param {number} [config.minFeatureCoverage=0.5] - Fraction (0-1) of an agent's needed features that you must cover for them to buy
+ * @param {number} [config.numAgents=50] - Number of agents to simulate (integer >= 1)
+ * @param {number} [config.tolerance=15] - Acceptable margin of error
+ * @param {number} [config.unitCost] - Cost per unit sold (>= 0). If given, the result includes `expectedProfit`
+ * @param {number} [config.seed] - Optional seed: with the same seed the result is identical across runs
  * @param {number[]} [config.wtpRange] - Rango de WTP [min, max]; tiene prioridad sobre persona.wtpRange
  * @param {number[]} [config.wtpSamples] - Observed WTP responses (>= 5 positive numbers). Agents resample from them instead of using a uniform range. Cannot be combined with wtpRange
  * @param {boolean} [config.wtpSmoothing=false] - With wtpSamples: add kernel noise (Silverman bandwidth) for a smoother demand curve on small samples
- * @param {number[]} [config.persona.wtpRange=[30, 80]] - Rango de WTP (Willingness to Pay) de tu ICP
- * @param {Array} [config.persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
- * @param {number} [config.persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
- * @returns {object} Resultados del PMF con análisis de targeting
+ * @param {number[]} [config.persona.wtpRange=[30, 80]] - WTP (Willingness to Pay) range of your ICP
+ * @param {Array} [config.persona.featuresNeeded] - Features your ICP must have
+ * @param {number} [config.persona.toleranceMultiplier=1.0] - Tolerance multiplier for this persona
+ * @returns {object} PMF results with targeting analysis
  */
 function runAbsSimulation(config = {}) {
-  // Aleatoriedad: reproducible si se da una semilla; Math.random en caso contrario
+  // Randomness: reproducible if a seed is given; Math.random otherwise
   const rng = config.seed !== undefined ? createRng(config.seed) : Math.random;
 
-  // Quick mode defaults - valores por defecto para validación instantánea
-  const price = positiveNumber(config.price, 'price', 49);                    // Precio típico SaaS
+  // Quick mode defaults - default values for instant validation
+  const price = positiveNumber(config.price, 'price', 49);                    // Typical SaaS price
   const featuresOffered = config.featuresOffered; // undefined => features no evaluadas (solo precio)
   const minFeatureCoverage = config.minFeatureCoverage ?? 0.5;
-  const numAgents = positiveNumber(config.numAgents, 'numAgents', 50, true);  // 50 agentes = validación rápida
+  const numAgents = positiveNumber(config.numAgents, 'numAgents', 50, true);  // 50 agents = quick validation
   const tolerance = positiveNumber(config.tolerance, 'tolerance', 15);        // Tolerancia moderada
   const unitCost = config.unitCost;
   if (unitCost !== undefined && (!Number.isFinite(unitCost) || unitCost < 0)) {
-    throw new RangeError(`unitCost inválido: ${unitCost}. Debe ser un número >= 0`);
+    throw new RangeError(`invalid unitCost: ${unitCost}. Must be a number >= 0`);
   }
   // WTP source: observed samples (real data) or a uniform range.
   // Range priority: config.wtpRange > persona.wtpRange (ICP) > default SaaS B2C range.
@@ -199,27 +199,27 @@ function runAbsSimulation(config = {}) {
     wtpRange = config.wtpRange || config.persona?.wtpRange || DEFAULT_WTP_RANGE;
     [wtpMin, wtpMax] = wtpRange;
     if (!Number.isFinite(wtpMin) || !Number.isFinite(wtpMax) || wtpMin < 0 || wtpMin >= wtpMax) {
-      throw new RangeError(`wtpRange inválido: [${wtpRange}]. Debe ser [min, max] con 0 <= min < max`);
+      throw new RangeError(`invalid wtpRange: [${wtpRange}]. Must be [min, max] with 0 <= min < max`);
     }
     meanWtp = (wtpMin + wtpMax) / 2;
   }
 
   if (!Number.isFinite(minFeatureCoverage) || minFeatureCoverage < 0 || minFeatureCoverage > 1) {
-    throw new RangeError(`minFeatureCoverage inválido: ${minFeatureCoverage}. Debe estar entre 0 y 1`);
+    throw new RangeError(`invalid minFeatureCoverage: ${minFeatureCoverage}. Must be between 0 and 1`);
   }
   if (featuresOffered !== undefined && !Array.isArray(featuresOffered)) {
-    throw new TypeError('featuresOffered debe ser un arreglo de strings');
+    throw new TypeError('featuresOffered must be an array of strings');
   }
 
-  // Perfil de cliente ideal (ICP)
+  // Ideal customer profile (ICP)
   const personaFeatures = config.persona?.featuresNeeded;
   const toleranceMultiplier = config.persona?.toleranceMultiplier ?? 1.0;
 
-  // 1. INICIALIZAR Agentes (con configuración de ICP/buyer persona)
+  // 1. INITIALIZE agents (with ICP/buyer persona configuration)
   const agents = [];
 
   for (let i = 0; i < numAgents; i++) {
-    // WTP aleatorio dentro del rango del segmento
+    // Random WTP within the segment's range
     let wtp;
     if (wtpSamples !== undefined) {
       // Bootstrap: resample a real response; optionally smooth with Gaussian kernel noise
@@ -232,11 +232,11 @@ function runAbsSimulation(config = {}) {
       wtp = rng() * (wtpMax - wtpMin) + wtpMin;
     }
 
-    // Features que necesita: las del ICP si existen; si no, 2-4 aleatorias del catálogo
+    // Features needed: the ICP's if any; otherwise 2-4 random ones from the catalog
     let featuresNeeded;
     if (personaFeatures && personaFeatures.length > 0) {
       featuresNeeded = [...personaFeatures];
-      // Si el ICP define pocas features, se completan con otras del catálogo
+      // If the ICP defines few features, they are completed with others from the catalog
       if (featuresNeeded.length < 2 + Math.floor(rng() * 3)) {
         const shuffled = shuffle(FEATURE_POOL, rng);
         for (let j = 0; j < 2 + Math.floor(rng() * 3); j++) {
@@ -250,14 +250,14 @@ function runAbsSimulation(config = {}) {
       featuresNeeded = shuffle(FEATURE_POOL, rng).slice(0, numFeaturesNeeded);
     }
 
-    // Tolerancia proporcional al WTP, multiplicada por el multiplier de la persona
-    // Esto permite ajustar sensibilidad al precio por segmento de cliente
+    // Tolerance proportional to WTP, multiplied by the persona's multiplier
+    // This allows tuning price sensitivity per customer segment
     const toleranceAgent = tolerance * (wtp / meanWtp) * toleranceMultiplier;
 
     agents.push(new UserAgent(i, wtp, featuresNeeded, toleranceAgent));
   }
 
-  // 2. EVALUACIÓN: Cada agente evalúa la propuesta
+  // 2. EVALUATION: each agent evaluates the proposal
   let buyCount = 0;
   let maybeCount = 0;
   let noBuyCount = 0;
@@ -283,24 +283,24 @@ function runAbsSimulation(config = {}) {
     }
   }
   
-  // 3. CÁLCULO DE MÉTRICAS PMF usando abs
+  // 3. PMF METRICS CALCULATION using abs
   const avgPriceDeviation = totalAbsPriceDeviation / numAgents;
   const avgFeaturesDeviation = totalAbsFeaturesDeviation / numAgents;
   
-  // PMF Score: porcentaje de agentes que tomarían la decisión de compra
+  // PMF Score: percentage of agents who would decide to buy
   const pmfScore = (buyCount / numAgents) * 100;
   
-  // Quality Score (0-100): qué tan cerca está tu propuesta de lo que el cliente espera.
+  // Quality Score (0-100): how close your proposal is to what the customer expects.
   // Precio: 1 - |WTP - precio| / max(WTP, precio); features: cobertura (solo si declaraste features).
-  // 100 = precio igual al WTP de todos y todas las features cubiertas.
+  // 100 = price equal to everyone's WTP and all features covered.
   const priceFit = totalPriceFit / numAgents;
   const featuresFit = totalFeaturesCoverage / numAgents;
   const qualityScore = (featuresOffered === undefined ? priceFit : (priceFit + featuresFit) / 2) * 100;
   
-  // Eficiencia: qué tan well targeting estamos (solo buyers vs. total)
+  // Efficiency: how well targeted we are (buyers only vs. total)
   const targetingEfficiency = buyCount / numAgents;
 
-  // Economía por cliente potencial (promedio sobre todos los agentes, compren o no)
+  // Economics per potential customer (average over all agents, whether they buy or not)
   const expectedRevenue = price * buyCount / numAgents;
   const expectedProfit = unitCost === undefined ? undefined : (price - unitCost) * buyCount / numAgents;
   
@@ -316,7 +316,7 @@ function runAbsSimulation(config = {}) {
     maybeCount,
     noBuyCount,
     totalAgents: numAgents,
-    // Detalle por agente para depuración
+    // Per-agent detail for debugging
     agentDetails: agents.slice(0, 10).map(a => ({
       id: a.id,
       wtp: a.wtp,
@@ -329,21 +329,21 @@ function runAbsSimulation(config = {}) {
 }
 
 /**
- * Función de conveniencia para validación super-rápida (quick start)
+ * Convenience function for super-fast validation (quick start)
  * @param {number} price - Precio a validar
  * @param {number} [tolerance=15] - Tolerancia opcional
- * @param {object} [persona] - Perfil de buyer persona para segmentación
- * @param {number[]} [persona.wtpRange=[30, 80]] - Rango de WTP de tu cliente ideal
- * @param {string[]} [persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
- * @param {number} [persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
+ * @param {object} [persona] - Buyer persona profile for segmentation
+ * @param {number[]} [persona.wtpRange=[30, 80]] - WTP range of your ideal customer
+ * @param {string[]} [persona.featuresNeeded] - Features your ICP must have
+ * @param {number} [persona.toleranceMultiplier=1.0] - Tolerance multiplier for this persona
  * @param {object} [options] - Opciones extra
- * @param {string[]} [options.featuresOffered] - Features que ofreces (`Feature A` … `Feature E`). Si se omite, solo se evalúa el precio
- * @param {number} [options.minFeatureCoverage=0.5] - Fracción de las features de cada agente que debes cubrir
- * @param {number} [options.unitCost] - Costo por unidad; añade `expectedProfit` al resultado
+ * @param {string[]} [options.featuresOffered] - Features you offer (`Feature A` … `Feature E`). If omitted, only price is evaluated
+ * @param {number} [options.minFeatureCoverage=0.5] - Fraction of each agent's features that you must cover
+ * @param {number} [options.unitCost] - Unit cost; adds `expectedProfit` to the result
  * @param {number[]} [options.wtpSamples] - Observed WTP responses (see runAbsSimulation)
  * @param {boolean} [options.wtpSmoothing] - Smooth the observed WTP distribution
- * @param {number} [options.seed] - Semilla para resultados reproducibles
- * @returns {object} Resultado PMF instantáneo con análisis de targeting por persona
+ * @param {number} [options.seed] - Seed for reproducible results
+ * @returns {object} Instant PMF result with per-persona targeting analysis
  */
 function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
   return runAbsSimulation({
@@ -353,14 +353,14 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     unitCost: options.unitCost,
     wtpSamples: options.wtpSamples,
     wtpSmoothing: options.wtpSmoothing,
-    numAgents: 30, // Menos agentes para aún más rápido
+    numAgents: 30, // Fewer agents for even faster results
     tolerance: tolerance,
     persona: persona,
     seed: options.seed
   });
 }
 
-/** Cantidad de decimales de un número (soporta notación científica), máx. 12. */
+/** Number of decimal places of a number (supports scientific notation), max 12. */
 function decimalPlaces(x) {
   const [mantissa, exp = '0'] = String(x).toLowerCase().split('e');
   const frac = (mantissa.split('.')[1] || '').length;
@@ -368,37 +368,37 @@ function decimalPlaces(x) {
 }
 
 /**
- * Barrido de precios: repite la simulación en cada precio del rango y promedia los resultados.
- * Usa las mismas semillas en todos los precios (números aleatorios comunes), así la curva es
- * suave y comparable, y el resultado es reproducible.
+ * Price sweep: repeats the simulation at each price in the range and averages the results.
+ * Uses the same seeds at every price (common random numbers), so the curve is
+ * smooth and comparable, and the result is reproducible.
  *
  * @param {object} options
  * @param {number} options.minPrice - Precio inicial (> 0)
  * @param {number} options.maxPrice - Precio final (> minPrice)
- * @param {number} [options.step] - Paso entre precios (por defecto, el rango dividido en 20)
- * @param {number} [options.runs=100] - Corridas por precio (entero >= 1)
- * @param {number} [options.seed=1] - Semilla base; la corrida r usa `seed + r`
- * @param {number} [options.numAgents=30] - Agentes por corrida
- * @param {number} [options.unitCost] - Costo unitario: añade ganancia y precio óptimo por ganancia
- * Acepta además: tolerance, featuresOffered, minFeatureCoverage, wtpRange, persona.
+ * @param {number} [options.step] - Step between prices (default: the range divided by 20)
+ * @param {number} [options.runs=100] - Runs per price (integer >= 1)
+ * @param {number} [options.seed=1] - Base seed; run r uses `seed + r`
+ * @param {number} [options.numAgents=30] - Agents per run
+ * @param {number} [options.unitCost] - Unit cost: adds profit and profit-optimal price
+ * Also accepts: tolerance, featuresOffered, minFeatureCoverage, wtpRange, persona.
  * @returns {{points: object[], best: {revenue: object, profit?: object}, plateau: object, runs: number}}
  */
 function sweepPrices(options = {}) {
   const { minPrice, maxPrice, runs = 100, seed = 1, numAgents = 30, unitCost, ...rest } = options;
-  if (!Number.isFinite(minPrice) || minPrice <= 0) throw new RangeError(`minPrice inválido: ${minPrice}. Debe ser un número mayor que 0`);
-  if (!Number.isFinite(maxPrice) || maxPrice <= minPrice) throw new RangeError(`maxPrice inválido: ${maxPrice}. Debe ser mayor que minPrice (${minPrice})`);
+  if (!Number.isFinite(minPrice) || minPrice <= 0) throw new RangeError(`invalid minPrice: ${minPrice}. Must be a number greater than 0`);
+  if (!Number.isFinite(maxPrice) || maxPrice <= minPrice) throw new RangeError(`invalid maxPrice: ${maxPrice}. Must be greater than minPrice (${minPrice})`);
   const step = options.step === undefined ? (maxPrice - minPrice) / 20 : options.step;
-  if (!Number.isFinite(step) || step <= 0) throw new RangeError(`step inválido: ${step}. Debe ser un número mayor que 0`);
-  if (!Number.isInteger(runs) || runs < 1) throw new RangeError(`runs inválido: ${runs}. Debe ser un entero >= 1`);
-  if (!Number.isInteger(seed)) throw new RangeError(`seed inválido: ${seed}. Debe ser un entero`);
+  if (!Number.isFinite(step) || step <= 0) throw new RangeError(`invalid step: ${step}. Must be a number greater than 0`);
+  if (!Number.isInteger(runs) || runs < 1) throw new RangeError(`invalid runs: ${runs}. Must be an integer >= 1`);
+  if (!Number.isInteger(seed)) throw new RangeError(`invalid seed: ${seed}. Must be an integer`);
   const count = Math.floor((maxPrice - minPrice) / step + 1e-9) + 1;
-  if (count > 500) throw new RangeError(`Demasiados precios (${count}). Aumenta step o reduce el rango (máximo 500)`);
+  if (count > 500) throw new RangeError(`Too many prices (${count}). Increase step or reduce the range (maximum 500)`);
 
   const round2 = x => Math.round(x * 100) / 100;
-  // Cifras significativas (no decimales fijos): los precios o ingresos sub-centavo no se anulan
+  // Significant digits (not fixed decimals): sub-cent prices or revenues are not zeroed out
   const sig = x => Number(x.toPrecision(8));
   const { step: _ignored, ...simConfig } = rest;
-  // Los precios conservan la precisión de las entradas (sin redondear a centavos)
+  // Prices keep the precision of the inputs (not rounded to cents)
   const priceDecimals = Math.max(decimalPlaces(minPrice), decimalPlaces(step));
   const points = [];
   for (let i = 0; i < count; i++) {
@@ -407,7 +407,7 @@ function sweepPrices(options = {}) {
     for (let r = 0; r < runs; r++) {
       buys += runAbsSimulation({ ...simConfig, price, numAgents, seed: seed + r }).buyCount;
     }
-    const buyRate = buys / (runs * numAgents); // fracción de agentes que compran, promedio de las corridas
+    const buyRate = buys / (runs * numAgents); // fraction of agents who buy, averaged over runs
     const point = { price, pmfScore: round2(buyRate * 100), expectedRevenue: sig(price * buyRate) };
     if (unitCost !== undefined) point.expectedProfit = sig((price - unitCost) * buyRate);
     points.push(point);
@@ -417,8 +417,8 @@ function sweepPrices(options = {}) {
   const best = { revenue: argmax('expectedRevenue') };
   if (unitCost !== undefined) best.profit = argmax('expectedProfit');
 
-  // Zona casi óptima: precios con >= 98% del valor máximo de la métrica objetivo
-  // (ganancia si hay costo; si no, ingreso). Solo tiene sentido si el máximo es positivo.
+  // Near-optimal zone: prices with >= 98% of the maximum of the target metric
+  // (profit if there is a cost; otherwise revenue). Only meaningful if the maximum is positive.
   const metric = unitCost !== undefined ? 'expectedProfit' : 'expectedRevenue';
   const top = best[unitCost !== undefined ? 'profit' : 'revenue'][metric];
   const near = top > 0 ? points.filter(p => p[metric] >= top * 0.98) : [];

@@ -1,4 +1,4 @@
-// Agentes Heterogéneos Simulation para abs-abm
+// Heterogeneous agents simulation for abs-abm
 // Tipos de usuarios con diferentes perfiles de WTP y tolerancia
 
 const types = [
@@ -26,7 +26,7 @@ types.forEach(type => {
 
 const pmfScore = (totalBuyers / totalAgents) * 100;
 
-console.log('=== Simulación Agentes Heterogéneos ===');
+console.log('=== Heterogeneous Agents Simulation ===');
 console.log('Precio validado: $49');
 console.log('');
 types.forEach(type => {
@@ -36,7 +36,7 @@ console.log('');
 console.log(`PMF Score general: ${pmfScore.toFixed(1)}%`);
 console.log(`Compradores: ${totalBuyers} de ${totalAgents} agentes`);
 console.log('');
-console.log('Interpretación:');
+console.log('Interpretation:');
 if (pmfScore >= 60) console.log('✅ PMF acceptable - Precio aceptable para este mix de mercado');
-else if (pmfScore >= 40) console.log('⚠️ PMF medio - Oportunidad de ajustar precio o features');
-else console.log('❌ PMF bajo - Considerar pivot o rediseño del producto');
+else if (pmfScore >= 40) console.log('⚠️ Medium PMF - Opportunity to adjust price or features');
+else console.log('❌ Low PMF - Consider a pivot or redesigning the product');
