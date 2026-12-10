@@ -10,6 +10,18 @@
   <a href="https://github.com/AntonioCuba123/abs-abm/stargazers">
     <img src="https://img.shields.io/github/stars/AntonioCuba123/abs-abm?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Stars"/>
   </a>
+  <a href="https://github.com/AntonioCuba123/abs-abm/issues">
+    <img src="https://img.shields.io/github/issues/AntonioCuba123/abs-abm?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Issues"/>
+  </a>
+  <a href="https://github.com/AntonioCuba123/abs-abm/dependabot/security">
+    <img src="https://img.shields.io/github/dependabot/violations/AntonioCuba123/abs-abm?style=for-the-badge&logo=github&logoColor=white" alt="Dependabot Security"/>
+  </a>
+  <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/README.md">
+    <img src="https://img.shields.io/badge/language-JavaScript%2FPython-ff6b6b?style=for-the-badge&logo=javascript&logoColor=white" alt="Language"/>
+  </a>
+  <a href="https://codefactor.io/repository/github/antoniocuba123/abs-abm">
+    <img src="https://img.shields.io/codefactor/grade/github/antoniocuba123/abs-abm?style=for-the-badge" alt="CodeFactor"/>
+  </a>
 </div>
 
 ---
