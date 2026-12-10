@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Tests
+        run: npm test
+      - name: Examples run without errors
+        run: |
+          for f in examples/*.js; do node "$f" > /dev/null; done
+      - name: CLI smoke test
+        run: |
+          node src/cli.js 49 --seed 8 | grep -q "PMF Score:"
+          test "$(node src/cli.js 49 --seed 8)" = "$(node src/cli.js 49 --seed 8)"
+          node src/cli.js 150 --wtp 100,300 --features "Feature A,Feature B" --seed 3 > /dev/null
+          ! node src/cli.js --bogus 2> /dev/null

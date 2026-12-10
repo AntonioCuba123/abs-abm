@@ -1,5 +1,7 @@
 # abs-abm: Valida el precio de tu idea antes de construirla
 
+[![CI](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml)
+
 Simulación basada en agentes (ABM) que estima un **PMF Score** para un precio y un conjunto de features. Sin dependencias, solo Node.js.
 
 > ⚠️ **Es una simulación didáctica, no un estudio de mercado.** Los agentes son sintéticos: su disposición a pagar (WTP) es aleatoria, por defecto entre $30 y $80. Úsalo para explorar cómo reacciona un mercado hipotético al precio, no para decidir por ti.
