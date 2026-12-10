@@ -8,9 +8,9 @@ Simulación basada en agentes (ABM) para **explorar precios y features** antes d
 
 ## Demo
 
-![Demo de abs-abm: comando, PMF por precio y por features](abs-abm.gif)
+![Demo de abs-abm: comando, barrido de precios (ingreso vs ganancia) y efecto de las features](abs-abm.gif)
 
-▶ [Ver la versión completa en video (38 s)](abs-abm.mp4)
+▶ [Ver la versión completa en video (39 s)](abs-abm.mp4)
 
 ---
 
