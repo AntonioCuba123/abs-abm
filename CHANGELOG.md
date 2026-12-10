@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.6.0
+
+### New
+- **Fixed cost and break-even**: `--fixed-cost N` / `fixedCost` adds `breakEvenUnits = ceil(fixedCost / (price − unitCost))` (`null` when the price does not cover the unit cost).
+- **Market size**: `--market-size N` / `marketSize` adds `expectedBuyers`, and with a cost `expectedNetProfit` and `breaksEven`. Monte Carlo and the sweep also report `probBreakEven` (share of simulated cohorts that cover the fixed cost).
+- Sweep table gains `BE units`, `Net profit` and `P(BE)` columns; CSV/JSON include the new fields.
+- `computeEconomics()` exported. Money in the CLI now uses thousands separators.
+
+### Changed
+- **README is now a narrative**: the problem, the agents and a real run, each with a GIF (`docs/story-*.gif`). The agents GIF uses counts from a real engine run (60 agents, seed 7); the terminal GIF is the real CLI output. The old `abs-abm.gif` / `abs-abm.mp4` demo (Spanish CLI output) was removed.
+
 ## 2.5.0
 
 ### New

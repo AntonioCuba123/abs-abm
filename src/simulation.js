@@ -156,6 +156,8 @@ function shuffle(list, rng) {
  * @param {number} [config.numAgents=50] - Number of agents to simulate (integer >= 1)
  * @param {number} [config.tolerance=15] - Acceptable margin of error
  * @param {number} [config.unitCost] - Cost per unit sold (>= 0). If given, the result includes `expectedProfit`
+ * @param {number} [config.fixedCost] - Fixed launch/operating cost (>= 0). Adds `breakEvenUnits`
+ * @param {number} [config.marketSize] - Number of potential customers (integer >= 1). Adds `expectedBuyers`, and `expectedNetProfit` / `breaksEven` with a cost
  * @param {number} [config.seed] - Optional seed: with the same seed the result is identical across runs
  * @param {number[]} [config.wtpRange] - Rango de WTP [min, max]; tiene prioridad sobre persona.wtpRange
  * @param {number[]} [config.wtpSamples] - Observed WTP responses (>= 5 positive numbers). Agents resample from them instead of using a uniform range. Cannot be combined with wtpRange
@@ -176,6 +178,8 @@ function runAbsSimulation(config = {}) {
   const numAgents = positiveNumber(config.numAgents, 'numAgents', 50, true);  // 50 agents = quick validation
   const tolerance = positiveNumber(config.tolerance, 'tolerance', 15);        // Tolerancia moderada
   const unitCost = config.unitCost;
+  const { fixedCost, marketSize } = config;
+  validateBusiness(fixedCost, marketSize);
   if (unitCost !== undefined && (!Number.isFinite(unitCost) || unitCost < 0)) {
     throw new RangeError(`invalid unitCost: ${unitCost}. Must be a number >= 0`);
   }
@@ -312,6 +316,7 @@ function runAbsSimulation(config = {}) {
     avgFeaturesDeviation: Math.round(avgFeaturesDeviation * 100) / 100,
     expectedRevenue: Math.round(expectedRevenue * 100) / 100,
     ...(expectedProfit !== undefined && { expectedProfit: Math.round(expectedProfit * 100) / 100 }),
+    ...computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate: buyCount / numAgents }),
     buyCount,
     maybeCount,
     noBuyCount,
@@ -340,6 +345,8 @@ function runAbsSimulation(config = {}) {
  * @param {string[]} [options.featuresOffered] - Features you offer (`Feature A` … `Feature E`). If omitted, only price is evaluated
  * @param {number} [options.minFeatureCoverage=0.5] - Fraction of each agent's features that you must cover
  * @param {number} [options.unitCost] - Unit cost; adds `expectedProfit` to the result
+ * @param {number} [options.fixedCost] - Fixed cost; adds `breakEvenUnits`
+ * @param {number} [options.marketSize] - Potential customers; adds `expectedBuyers` and net profit
  * @param {number[]} [options.wtpSamples] - Observed WTP responses (see runAbsSimulation)
  * @param {boolean} [options.wtpSmoothing] - Smooth the observed WTP distribution
  * @param {number} [options.seed] - Seed for reproducible results
@@ -351,6 +358,8 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     featuresOffered: options.featuresOffered,
     minFeatureCoverage: options.minFeatureCoverage,
     unitCost: options.unitCost,
+    fixedCost: options.fixedCost,
+    marketSize: options.marketSize,
     wtpSamples: options.wtpSamples,
     wtpSmoothing: options.wtpSmoothing,
     numAgents: 30, // Fewer agents for even faster results
@@ -365,6 +374,45 @@ function decimalPlaces(x) {
   const [mantissa, exp = '0'] = String(x).toLowerCase().split('e');
   const frac = (mantissa.split('.')[1] || '').length;
   return Math.min(12, Math.max(0, frac - Number(exp)));
+}
+
+/** Validates fixedCost (>= 0) and marketSize (integer >= 1); both optional. */
+function validateBusiness(fixedCost, marketSize) {
+  if (fixedCost !== undefined && (!Number.isFinite(fixedCost) || fixedCost < 0)) {
+    throw new RangeError(`invalid fixedCost: ${fixedCost}. Must be a number >= 0`);
+  }
+  if (marketSize !== undefined && (!Number.isInteger(marketSize) || marketSize < 1)) {
+    throw new RangeError(`invalid marketSize: ${marketSize}. Must be an integer >= 1`);
+  }
+}
+
+/**
+ * Business-level economics from a buyer share.
+ *
+ *  - margin           = price - unitCost            (unitCost defaults to 0)
+ *  - breakEvenUnits   = ceil(fixedCost / margin)    (null if margin <= 0 and there is a fixed cost)
+ *  - expectedBuyers   = marketSize * buyRate
+ *  - expectedNetProfit = expectedBuyers * margin - fixedCost
+ *  - breaksEven       = expectedNetProfit >= 0
+ *
+ * Fields appear only when their inputs were given (fixedCost -> breakEvenUnits;
+ * marketSize -> expectedBuyers; marketSize with unitCost or fixedCost -> net profit / breaksEven).
+ */
+function computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate }) {
+  const out = {};
+  const margin = price - (unitCost ?? 0);
+  if (fixedCost !== undefined) {
+    out.breakEvenUnits = fixedCost === 0 ? 0 : margin > 0 ? Math.ceil(fixedCost / margin - 1e-9) : null;
+  }
+  if (marketSize !== undefined) {
+    out.expectedBuyers = Math.round(marketSize * buyRate * 100) / 100;
+    if (unitCost !== undefined || fixedCost !== undefined) {
+      const net = marketSize * buyRate * margin - (fixedCost ?? 0);
+      out.expectedNetProfit = Number(net.toPrecision(8));
+      out.breaksEven = net >= -1e-9;
+    }
+  }
+  return out;
 }
 
 const round2 = x => Math.round(x * 100) / 100;
@@ -395,25 +443,41 @@ function validateRuns(runs, seed) {
  *   each metric is `{mean, p10, p50, p90}`
  */
 function runMonteCarlo(config = {}) {
-  const { runs = 100, seed, numAgents = 30, ...rest } = config;
+  const { runs = 100, seed, numAgents = 30, fixedCost, marketSize, ...rest } = config;
   validateRuns(runs, seed);
+  validateBusiness(fixedCost, marketSize);
   const pmf = [];
   const revenue = [];
   const profit = [];
+  const net = [];
+  const rates = []; // unrounded buyer share of each cohort
+  let breakEvens = 0;
   let price;
   for (let r = 0; r < runs; r++) {
     const res = runAbsSimulation({ ...rest, numAgents, seed: seed === undefined ? undefined : seed + r });
     // Economics from the unrounded buyer share (runAbsSimulation rounds money to cents,
     // which would zero out sub-cent prices and margins)
     const rate = res.buyCount / numAgents;
+    rates.push(rate);
     price = rest.price ?? 49;
     pmf.push(res.pmfScore);
     revenue.push(price * rate);
     if (rest.unitCost !== undefined) profit.push((price - rest.unitCost) * rate);
+    const eco = computeEconomics({ price, unitCost: rest.unitCost, fixedCost, marketSize, buyRate: rate });
+    if (eco.expectedNetProfit !== undefined) { net.push(eco.expectedNetProfit); if (eco.breaksEven) breakEvens++; }
   }
   const summary = (values, round) => ({ mean: round(values.reduce((a, b) => a + b, 0) / values.length), ...spread(values, round) });
   const out = { runs, numAgents, price, pmfScore: summary(pmf, round2), expectedRevenue: summary(revenue, sig) };
   if (profit.length) out.expectedProfit = summary(profit, sig);
+  if (fixedCost !== undefined) out.breakEvenUnits = computeEconomics({ price, unitCost: rest.unitCost, fixedCost }).breakEvenUnits;
+  if (marketSize !== undefined) {
+    // buyer-dependent fields are summarized across cohorts
+    out.expectedBuyers = summary(rates.map(x => marketSize * x), round2);
+    if (net.length) {
+      out.expectedNetProfit = summary(net, sig);
+      out.probBreakEven = round2(breakEvens / runs); // share of simulated cohorts that cover the fixed cost
+    }
+  }
   return out;
 }
 
@@ -434,12 +498,13 @@ function runMonteCarlo(config = {}) {
  * @returns {{points: object[], best: {revenue: object, profit?: object}, plateau: object, runs: number}}
  */
 function sweepPrices(options = {}) {
-  const { minPrice, maxPrice, runs = 100, seed = 1, numAgents = 30, unitCost, ...rest } = options;
+  const { minPrice, maxPrice, runs = 100, seed = 1, numAgents = 30, unitCost, fixedCost, marketSize, ...rest } = options;
   if (!Number.isFinite(minPrice) || minPrice <= 0) throw new RangeError(`invalid minPrice: ${minPrice}. Must be a number greater than 0`);
   if (!Number.isFinite(maxPrice) || maxPrice <= minPrice) throw new RangeError(`invalid maxPrice: ${maxPrice}. Must be greater than minPrice (${minPrice})`);
   const step = options.step === undefined ? (maxPrice - minPrice) / 20 : options.step;
   if (!Number.isFinite(step) || step <= 0) throw new RangeError(`invalid step: ${step}. Must be a number greater than 0`);
   validateRuns(runs, seed);
+  validateBusiness(fixedCost, marketSize);
   const count = Math.floor((maxPrice - minPrice) / step + 1e-9) + 1;
   if (count > 500) throw new RangeError(`Too many prices (${count}). Increase step or reduce the range (maximum 500)`);
 
@@ -468,6 +533,11 @@ function sweepPrices(options = {}) {
       range.expectedProfit = spread(rates.map(x => (price - unitCost) * x), sig);
     }
     point.range = range;
+    Object.assign(point, computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate }));
+    if (point.expectedNetProfit !== undefined) {
+      // share of simulated cohorts in which the fixed cost is covered
+      point.probBreakEven = round2(rates.filter(x => computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate: x }).breaksEven).length / runs);
+    }
     points.push(point);
   }
 
@@ -485,4 +555,4 @@ function sweepPrices(options = {}) {
   return { points, best, plateau, runs };
 }
 
-module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, summarizeWtp, UserAgent, createRng, shuffle };
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, computeEconomics, summarizeWtp, UserAgent, createRng, shuffle };

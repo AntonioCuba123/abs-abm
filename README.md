@@ -1,16 +1,43 @@
-# abs-abm: Simulate how your market reacts to a price
+# abs-abm: Rehearse your price before you launch
 
 [![CI](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml)
 
-Agent-based model (ABM) to **explore prices and features** before you decide: for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service). It estimates the **PMF Score** (the share of your potential customers who buy), the expected **revenue** and **profit**, and looks for the **optimal price**. No dependencies, just Node.js.
+![You are about to launch: $19 leaves money on the table, $99 means nobody buys, $49 is a gut feeling. What if you could rehearse the market first?](docs/story-1-problem.gif)
 
-> ⚠️ **This is a tool for exploring scenarios, not a market study.** Customers are synthetic and their willingness to pay (WTP) is **your assumption**, not measured data: $30–$80 by default. If you know your market, adjust the range (`--wtp`); if not, treat the results as hypotheses to check with real customers. See [For your business](#for-your-business-use-cases).
+## The problem
 
-## Demo
+Price is the cheapest thing to change in theory and one of the most expensive to get wrong in practice. Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product. Most of the time the number comes from a gut feeling, because the alternatives are slow: surveys take weeks, and A/B tests need customers you do not have yet.
 
-![abs-abm demo: command, price sweep (revenue vs profit) and effect of features](abs-abm.gif)
+**abs-abm** lets you rehearse the market first. It is for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service). No dependencies, just Node.js.
 
-▶ [Watch the full video (39 s)](abs-abm.mp4) — the demo shows an earlier Spanish-language version of the CLI output.
+![60 synthetic customers turn green, amber or red as the price moves, while the revenue curve draws itself](docs/story-2-agents.gif)
+
+## Meet the agents
+
+The simulation creates **synthetic customers**. Each one has a **willingness to pay (WTP)**, a few **features they need** and a **tolerance** for paying a little more than they would like. When you propose a price (and, optionally, features), every agent decides:
+
+- 🟢 **Buy**: your price is at or below their WTP, and you cover enough of the features they need.
+- 🟡 **Maybe**: slightly over their budget, or missing some features, but close.
+- 🔴 **No-buy**: too expensive, or too many features missing.
+
+The share of agents who buy is the **PMF Score**. Multiply by the price and you get **revenue**; subtract your costs and you get **profit**. Move the price and watch the market react: that is the animation above (60 agents, one real run of the engine, dots ordered by WTP). A single group of 60 is noisy, which is why the tool averages many groups and shows you the spread (P10/P50/P90).
+
+![Terminal running abs sweep with a unit cost, a fixed cost and a market size: a table of prices with buyers, profit, break-even units and the probability of recovering the investment](docs/story-3-run.gif)
+
+## What you get today
+
+The recording above is the real output of one command. From the terminal or as a library you can:
+
+- **Sweep prices** and find the best one for **revenue** and for **profit** (they are usually different): [`abs sweep`](#price-sweep-abs-sweep).
+- **Include your economics**: unit cost, fixed cost, market size, with **break-even units** and the **probability of recovering the investment**: [fixed costs](#fixed-costs-and-break-even---fixed-cost---market-size).
+- **See the spread**, not just an average: P10 / P50 / P90 across simulated groups of customers: [spread](#spread-p10--p50--p90---runs).
+- **Calibrate with your own survey answers** instead of an assumed range: [`--wtp-file`](#calibrate-with-your-real-data---wtp-file).
+- **Test which features matter**: [effect of features](#effect-of-features).
+- **Pipe the results** as `json` or `csv`, and get reproducible runs with `--seed`.
+
+> ⚠️ **This is a tool for exploring scenarios, not a market study.** Customers are synthetic and their willingness to pay is **your assumption** (or your survey), not measured behavior: $30–$80 by default. If you know your market, adjust the range (`--wtp`); if not, treat the results as hypotheses to check with real customers. See [For your business](#for-your-business-use-cases).
+
+**Jump to:** [Installation](#installation) · [Quick start](#quick-start) · [Use cases](#for-your-business-use-cases) · [How it works](#how-it-works) · [Reference](#what-it-returns)
 
 ---
 
@@ -38,6 +65,7 @@ node src/cli.js 49 --cost 20                         # with your unit cost: expe
 node src/cli.js 49 --seed 42                         # reproducible result
 node src/cli.js sweep 20 100 --cost 20               # price curve and optimal price
 node src/cli.js 49 --runs 200 --cost 20 --seed 1     # P10/P50/P90 across 200 simulated cohorts
+node src/cli.js 49 --cost 20 --fixed-cost 5000 --market-size 1000   # break-even and net profit
 node src/cli.js sweep 20 100 --cost 20 --format csv  # machine-readable output (also json)
 ```
 
@@ -275,6 +303,59 @@ Spread at $50 (profit per potential customer): P10 $14.00 · P50 $18.00 · P90 $
 - Without `--cost` it optimizes revenue; with `--cost`, profit (and it also shows the revenue-maximizing price so you can see the difference).
 - It warns if the optimum falls at an **end** of the range (widen it) or if **no price** yields a positive profit.
 - In code: `sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, wtpRange, featuresOffered, persona })` returns `{ points, best, plateau }`.
+
+### Fixed costs and break-even (`--fixed-cost`, `--market-size`)
+
+Unit cost tells you the margin per sale; a **fixed cost** (launch, rent, development) tells you how many sales you need to recover it:
+
+- `--fixed-cost N` adds **break-even units** = `ceil(fixedCost / (price − unitCost))`. If the price does not cover the unit cost, it prints `never`.
+- `--market-size N` (how many potential customers you really have) turns the buyer *share* into *people*: **expected buyers** = `marketSize × buyer share` and **expected net profit** = `expectedBuyers × margin − fixedCost`.
+- Then you can answer "will I recover my investment?": expected buyers vs break-even units. With `--runs`, you also get the **probability of covering the fixed cost** across simulated cohorts.
+
+```bash
+node src/cli.js 49 --cost 20 --fixed-cost 5000 --market-size 1000 --seed 8
+```
+
+```
+Expected profit per potential customer: $18.37 (unit margin $29.00)
+Break-even: 173 units (unit margin $29.00, fixed cost $5,000.00)
+Expected buyers: 633 of 1,000 potential customers
+Expected net profit: $13,366.67 → covers the fixed cost
+(Seed 8: the result is reproducible)
+```
+
+In a sweep you get the same columns for every price:
+
+```bash
+node src/cli.js sweep 30 80 --step 10 --cost 20 --fixed-cost 5000 --market-size 1000
+```
+
+```
+Price sweep $30–$80 · 6 prices · 100 runs × 30 agents · WTP $30–$80 · cost $20.00
+
+   Price     PMF   Revenue    Profit  BE units   Net profit  P(BE)  Bar: profit
+     $30  100.0%    $30.00    $10.00       500    $5,000.00   100%  ██████████████          
+     $40   80.2%    $32.07    $16.03       250   $11,033.33   100%  ██████████████████████   ◀ max revenue
+     $50   58.9%    $29.45    $17.67       167   $12,670.00   100%  ████████████████████████ ◀ max profit
+     $60   39.2%    $23.54    $15.69       125   $10,693.33   100%  █████████████████████   
+     $70   19.2%    $13.44     $9.60       100    $4,600.00    96%  █████████████           
+     $80    0.0%     $0.00     $0.00        84   -$5,000.00     0%                          
+
+Price that maximizes revenue:  $40  ($32.07 per potential customer)
+Price that maximizes profit:   $50  ($17.67 per potential customer)
+Near-optimal zone (≥98% of max profit): $50–$50
+At $50: 589 expected buyers of 1,000 → net profit $12,670.00 (covers the fixed cost in 100% of simulated cohorts).
+Spread at $50 (profit per potential customer): P10 $14.00 · P50 $18.00 · P90 $21.00
+  ↳ varies across 100 simulated cohorts of 30 agents; it does not include uncertainty in your WTP assumption.
+(Base seed 1: the sweep is reproducible)
+```
+
+Things worth knowing:
+
+- **The fixed cost does not change the profit-optimal price** (it shifts every price's profit by the same amount); it changes whether *any* price is worth it, and how many sales you need. The same goes for `--market-size`, which only scales the result.
+- Without `--market-size` the tool can only print the break-even units; it cannot know whether your market is big enough.
+- `--market-size` is **your** number. An optimistic market size is the easiest way to fool yourself: try a pessimistic one too.
+- In code: `fixedCost` and `marketSize` are accepted by `runAbsSimulation`, `quickValidate`, `runMonteCarlo` and `sweepPrices`; `computeEconomics()` is exported.
 
 ### Spread: P10 / P50 / P90 (`--runs`)
 

@@ -1,7 +1,7 @@
 // Essentially deterministic tests: the simulation is random, so we
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, summarizeWtp, createRng, shuffle } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, computeEconomics, summarizeWtp, createRng, shuffle } = require('../src/simulation');
 const { parseWtpCsv } = require('../src/data');
 
 const avgPmf = (price, runs = 300) => {
@@ -322,6 +322,68 @@ assert.ok(neg.points.every(pt => pt.range.expectedProfit.p10 <= pt.range.expecte
     if (args.includes('json')) assert.ok(JSON.parse(o.stdout).wtp.n === 5, 'json carries the data summary');
   }
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- Fixed cost, break-even and market size ----
+assert.deepStrictEqual(computeEconomics({ price: 10, unitCost: 4, fixedCost: 600, marketSize: 1000, buyRate: 0.2 }),
+  { breakEvenUnits: 100, expectedBuyers: 200, expectedNetProfit: 600, breaksEven: true }, 'ceil(600/6)=100 units; 200*6-600=600');
+assert.strictEqual(computeEconomics({ price: 10, unitCost: 4, fixedCost: 601 }).breakEvenUnits, 101, 'break-even units are rounded up');
+assert.strictEqual(computeEconomics({ price: 4, unitCost: 4, fixedCost: 600 }).breakEvenUnits, null, 'price = unit cost never breaks even');
+assert.strictEqual(computeEconomics({ price: 3, unitCost: 4, fixedCost: 600 }).breakEvenUnits, null, 'price < unit cost never breaks even');
+assert.strictEqual(computeEconomics({ price: 4, unitCost: 4, fixedCost: 0 }).breakEvenUnits, 0, 'no fixed cost: nothing to recover');
+assert.strictEqual(computeEconomics({ price: 10, unitCost: 4, fixedCost: 600, marketSize: 1000, buyRate: 0.05 }).breaksEven, false, '50 buyers x $6 < $600');
+assert.strictEqual(computeEconomics({ price: 10, unitCost: 4, fixedCost: 600, marketSize: 1000, buyRate: 0.1 }).breaksEven, true, 'exactly at break-even counts as covering it');
+assert.deepStrictEqual(computeEconomics({ price: 10, unitCost: 4, buyRate: 0.2 }), {}, 'nothing to add without fixedCost or marketSize');
+assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100, buyRate: 0.5 })), ['expectedBuyers'], 'market size alone: only expected buyers');
+{
+  const eco = runAbsSimulation({ price: 49, unitCost: 20, fixedCost: 5000, marketSize: 1000, seed: 8 });
+  assert.strictEqual(eco.breakEvenUnits, 173, 'ceil(5000/29)');
+  assert.strictEqual(eco.expectedBuyers, Math.round(1000 * eco.buyCount / eco.totalAgents * 100) / 100);
+  assert.ok(Math.abs(eco.expectedNetProfit - (eco.expectedBuyers * 29 - 5000)) < 0.01, 'net = buyers x margin - fixed');
+  assert.ok(!('breakEvenUnits' in runAbsSimulation({ price: 49, seed: 8 })), 'no new fields unless asked');
+  for (const bad of [{ fixedCost: -1 }, { fixedCost: NaN }, { marketSize: 0 }, { marketSize: 1.5 }, { marketSize: -3 }]) {
+    assert.throws(() => runAbsSimulation({ price: 49, ...bad }), RangeError, `should reject ${JSON.stringify(bad)}`);
+    assert.throws(() => runMonteCarlo({ price: 49, runs: 2, ...bad }), RangeError);
+    assert.throws(() => sweepPrices({ minPrice: 10, maxPrice: 20, ...bad }), RangeError);
+  }
+  const mcb = runMonteCarlo({ price: 49, unitCost: 20, fixedCost: 5000, marketSize: 1000, runs: 100, seed: 1 });
+  assert.strictEqual(mcb.breakEvenUnits, 173);
+  assert.ok(mcb.probBreakEven >= 0 && mcb.probBreakEven <= 1);
+  assert.ok(mcb.expectedNetProfit.p10 <= mcb.expectedNetProfit.p50 && mcb.expectedNetProfit.p50 <= mcb.expectedNetProfit.p90);
+  // With a market of 100 customers, 173 units is out of reach at any price: never breaks even
+  const hopeless = runMonteCarlo({ price: 49, unitCost: 20, fixedCost: 5000, marketSize: 100, runs: 50, seed: 1 });
+  assert.strictEqual(hopeless.probBreakEven, 0);
+  // The profit-optimal price does not depend on the fixed cost or the market size
+  const base = sweepPrices({ minPrice: 20, maxPrice: 100, step: 10, unitCost: 20, runs: 50 });
+  const withFixed = sweepPrices({ minPrice: 20, maxPrice: 100, step: 10, unitCost: 20, fixedCost: 5000, marketSize: 1000, runs: 50 });
+  assert.strictEqual(withFixed.best.profit.price, base.best.profit.price, 'fixed cost does not move the optimal price');
+  assert.ok(withFixed.points.every(p => p.breakEvenUnits !== undefined && p.expectedBuyers !== undefined && p.probBreakEven >= 0 && p.probBreakEven <= 1));
+  assert.strictEqual(withFixed.points.find(p => p.price === 20).breakEvenUnits, null, 'price = cost: never');
+  // CLI
+  const out = cli('49', '--cost', '20', '--fixed-cost', '5000', '--market-size', '1000', '--seed', '8');
+  assert.ok(out.includes('Break-even: 173 units') && out.includes('Expected buyers:') && out.includes('covers the fixed cost'), out);
+  assert.ok(cli('49', '--cost', '20', '--fixed-cost', '5000', '--seed', '8').includes('Add --market-size'), 'fixed cost without market size');
+  assert.ok(cli('15', '--cost', '20', '--fixed-cost', '100', '--seed', '8').includes('Break-even: never'));
+  assert.ok(cli('49', '--cost', '20', '--fixed-cost', '5000', '--market-size', '100', '--seed', '8').includes('does NOT cover'));
+  const sweepOut = cli('sweep', '30', '80', '--step', '10', '--cost', '20', '--fixed-cost', '5000', '--market-size', '1000');
+  assert.ok(sweepOut.includes('BE units') && sweepOut.includes('Net profit') && sweepOut.includes('P(BE)'));
+  const csv = cli('sweep', '30', '80', '--step', '10', '--cost', '20', '--fixed-cost', '5000', '--market-size', '1000', '--format', 'csv').trim().split('\n');
+  assert.ok(csv[0].includes('break_even_units,expected_buyers,expected_net_profit,prob_break_even,best_revenue,best_profit'));
+  assert.strictEqual(csv[1].split(',').length, csv[0].split(',').length);
+  const js = JSON.parse(cli('49', '--cost', '20', '--fixed-cost', '5000', '--market-size', '1000', '--seed', '8', '--format', 'json'));
+  assert.strictEqual(js.breakEvenUnits, 173);
+  const mcj = JSON.parse(cli('49', '--cost', '20', '--fixed-cost', '5000', '--market-size', '1000', '--runs', '20', '--seed', '1', '--format', 'json'));
+  assert.ok(mcj.probBreakEven !== undefined && mcj.expectedNetProfit.mean > 0);
+  const tryFail = (...a) => { try { cli(...a); return false; } catch (e) { return String(e.stderr); } };
+  assert.ok(String(tryFail('49', '--fixed-cost', '-5')).includes('--fixed-cost must be'));
+  assert.ok(String(tryFail('49', '--market-size', '10.5')).includes('--market-size must be'));
+}
+
+// Review finding (Codex, #8): expected buyers come from the unrounded buyer share
+{
+  const one = runMonteCarlo({ price: 49, numAgents: 30, seed: 8, runs: 1, marketSize: 1000000 });
+  assert.strictEqual(one.expectedBuyers.mean, Math.round(1000000 * 19 / 30 * 100) / 100, '19 of 30 buyers -> 633333.33 of 1,000,000');
+  assert.strictEqual(one.expectedBuyers.p50, one.expectedBuyers.mean);
 }
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
