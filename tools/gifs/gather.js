@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const REPO = path.join(__dirname, '..', '..');
-const { runAbsSimulation: run, sweepPrices: sw } = require(path.join(REPO, 'src', 'simulation'));
+const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens } = require(path.join(REPO, 'src', 'simulation'));
 const { parseWtpCsv } = require(path.join(REPO, 'src', 'data'));
 
 const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.expectedRevenue, profit: p.expectedProfit, be: p.breakEvenUnits, buyers: p.expectedBuyers, net: p.expectedNetProfit, pbe: p.probBreakEven }));
@@ -19,6 +19,8 @@ D.crowdCurve = pts(sw({ minPrice: 20, maxPrice: 90, step: 1, runs: 50, numAgents
 
 // 2) Cafe example and WTP sensitivity
 D.sens = [[6, 12], [5, 15], [4, 18]].map(w => { const r = sw({ minPrice: 4, maxPrice: 18, step: 1, unitCost: 3, wtpRange: w, runs: 100 }); return { wtp: w, best: r.best.profit.price, points: pts(r) }; });
+
+D.sensGrid = sens({ minPrice: 4, maxPrice: 18, step: 1, unitCost: 3, runs: 100, scenarios: [{ wtpRange: [6, 12] }, { wtpRange: [5, 15] }, { wtpRange: [4, 18] }] });
 
 // 3) Unit cost moves the profit-optimal price, not the revenue-optimal one
 D.costs = [0, 10, 20, 30].map(c => { const r = sw({ minPrice: 20, maxPrice: 90, step: 2, unitCost: c, runs: 100 }); return { cost: c, best: r.best.profit.price, points: pts(r) }; });

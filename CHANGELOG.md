@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **`--wtp-grid "MIN,MAX;MIN,MAX;..."`** (sweep) and `sensitivitySweep()`: runs the same sweep under several WTP ranges and reports the best price of each, plus the price that holds up if your assumption is wrong (best worst case and least regret). `--config` accepts `wtpGrid`; json and csv output included.
+
 ## 2.7.0
 
 ### New
