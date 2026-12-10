@@ -631,6 +631,8 @@ The mean barely moves; the noise shrinks roughly with the square root of the age
 
 ![Terminal: json and csv output](docs/formats.gif)
 
+After most commands a one-line **tip** goes to stderr (never stdout or the data): it says which assumption to verify with real customers (the built-in WTP range, your own range, or survey answers). Set `ABS_NO_TIPS=1` to silence it.
+
 `--format table` (default), `json` or `csv`. In `json`/`csv` mode stdout contains only data (notes and warnings go to stderr), so you can pipe it: `node src/cli.js sweep 20 100 --cost 20 --format csv > sweep.csv`.
 
 ### Effect of features

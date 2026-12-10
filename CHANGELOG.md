@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- A one-line tip on stderr after most commands: which assumption to verify with real customers (the built-in WTP range, your own range, or survey answers). stdout and json/csv data are untouched; `ABS_NO_TIPS=1` silences it.
+
 ## 2.8.0
 
 ### New
