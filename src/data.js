@@ -2,19 +2,42 @@
 
 const DELIMITERS = [',', ';', '\t'];
 
+/** Splits a line on `delimiter`, ignoring delimiters inside "quoted" fields ("" is an escaped quote). */
+function splitQuoted(line, delimiter) {
+  const cells = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') inQuotes = false;
+      else cur += ch;
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      cells.push(cur); cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur);
+  return cells;
+}
+
 function detectDelimiter(line) {
   let best = null;
   let bestCount = 0;
   for (const d of DELIMITERS) {
-    const count = line.split(d).length - 1;
+    const count = splitQuoted(line, d).length - 1;
     if (count > bestCount) { best = d; bestCount = count; }
   }
   return best; // null => single column
 }
 
 function splitRow(line, delimiter) {
-  const cells = delimiter ? line.split(delimiter) : [line];
-  return cells.map(c => c.trim().replace(/^"(.*)"$/, '$1').trim());
+  const cells = delimiter ? splitQuoted(line, delimiter) : [line.replace(/^"(.*)"$/, '$1')];
+  return cells.map(c => c.trim());
 }
 
 /** Converts "$1,200.50", "€ 9", "12" ... to a number; NaN if it is not numeric. */

@@ -208,6 +208,9 @@ assert.deepStrictEqual([m.values, m.column, m.skipped], [[10, 12.5], 'WTP', 2], 
 assert.deepStrictEqual(parseWtpCsv('a;b\n1;10\n2;20\n', { column: 'b' }).values, [10, 20], 'semicolon + column by name');
 assert.deepStrictEqual(parseWtpCsv('a\tb\n1\t10\n2\t20\n', { column: 2 }).values, [10, 20], 'tab + column by index');
 assert.deepStrictEqual(parseWtpCsv('a;b\n1;1,200\n2;2,500\n', { column: 'b' }).values, [1200, 2500], 'thousands comma with ; delimiter');
+const quoted = parseWtpCsv('name,age,wtp\n"Doe, Jane",30,10\n"O""Neil, Bob",41,12.5\n');
+assert.deepStrictEqual(quoted.values, [10, 12.5], 'quoted fields containing the delimiter must not shift columns');
+assert.deepStrictEqual(parseWtpCsv('"1,200"\n"1,500"\n').values, [1200, 1500], 'quoted single column with thousands comma');
 assert.throws(() => parseWtpCsv('a,b\n1,2\n'), /choose one with --wtp-col/);
 assert.throws(() => parseWtpCsv('a,b\n1,2\n', { column: 'zzz' }), /not found/);
 assert.throws(() => parseWtpCsv('1,2\n3,4\n', { column: 'x' }), /no header/);
