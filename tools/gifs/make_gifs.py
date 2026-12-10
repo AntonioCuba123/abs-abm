@@ -734,12 +734,27 @@ def s_switching(d, t):
         d.text((150, 598), f"best price ${bo['price']:g} → ${bn['price']:g}   ·   profit ${bo['profit']:.1f} → ${bn['profit']:.1f} per customer", font=f_mono_b, fill=fade(STRONG, a))
     caption(d, t, 7.8, "Whoever uses an alternative sees your price plus the cost of moving: the best price falls.", MUTED, y=650)
 
+def s_weighted(d, t):
+    head(d, t, "Not every feature weighs the same", "Weights and must-haves, PMF at $40")
+    rows = D["fw"]; x0, x1 = 430, 1150; y0 = 175
+    cols = [MUTED, GRN, MUTED, RED, GRN]
+    for k, r in enumerate(rows):
+        t0 = 0.5 + k * 1.3
+        if t < t0: break
+        a = prog(t, t0, 0.4); y = y0 + k * 78
+        d.text((80, y + 8), r["label"], font=f_small, fill=fade(STRONG if k in (0, 2) else SOFT, a))
+        d.rounded_rectangle([x0, y, x1, y + 44], radius=10, fill=fade((38, 38, 38), a))
+        w = (x1 - x0) * r["pmf"] / 100 * prog(t, t0 + 0.1, 0.9)
+        if w > 4: d.rounded_rectangle([x0, y, x0 + w, y + 44], radius=10, fill=fade(cols[k], a))
+        d.text((x0 + w + 12 if w < 560 else x0 + w - 110, y + 8), f"{r['pmf']:.0f}%", font=f_mono_b, fill=fade(STRONG if w >= 560 else cols[k], a))
+    caption(d, t, 7.6, "Weights say how much a feature counts; a must-have is a deal-breaker whatever the price.", MUTED, y=640)
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

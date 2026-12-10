@@ -1,7 +1,7 @@
 // Essentially deterministic tests: the simulation is random, so we
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, computeEconomics, summarizeWtp, createRng, shuffle } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, computeEconomics, summarizeWtp, UserAgent, createRng, shuffle } = require('../src/simulation');
 const { parseWtpCsv, parseGaborGranger, parseVanWestendorp } = require('../src/data');
 
 const avgPmf = (price, runs = 300) => {
@@ -771,6 +771,81 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(failsW('49', '--incumbent-share', '1.5').includes('incumbentShare'));
   assert.ok(failsW('49', '--incumbent-price', 'abc').includes('--incumbent-price'));
   fs5.rmSync(dir5, { recursive: true, force: true });
+}
+
+// ---- Weighted features and must-haves ----
+{
+  const base = { price: 40, numAgents: 30000, seed: 3, wtpRange: [30, 80] };
+  const ABC = ['Feature A', 'Feature B', 'Feature C'];
+  const plain = runAbsSimulation({ ...base, featuresOffered: ABC });
+  // Empty weights, or weight 1 everywhere, change nothing
+  assert.strictEqual(runAbsSimulation({ ...base, featuresOffered: ABC, featureWeights: {} }).buyCount, plain.buyCount);
+  assert.strictEqual(runAbsSimulation({ ...base, featuresOffered: ABC, featureWeights: { 'Feature A': 1, 'Feature B': 1 } }).buyCount, plain.buyCount);
+  assert.ok(!('featureBreakdown' in plain));
+
+  // Weights: offering the feature that matters most is worth more than offering one that does not
+  const onlyA = ['Feature A'], onlyD = ['Feature D'];
+  const heavyA = { 'Feature A': 5 };
+  const a0 = runAbsSimulation({ ...base, featuresOffered: onlyA }).pmfScore, a5 = runAbsSimulation({ ...base, featuresOffered: onlyA, featureWeights: heavyA }).pmfScore;
+  const d5 = runAbsSimulation({ ...base, featuresOffered: onlyD, featureWeights: heavyA }).pmfScore;
+  assert.ok(a5 > a0 + 20, `A weighs more, offering A helps (${a0} -> ${a5})`);
+  assert.ok(d5 < a5, 'offering a feature that weighs little is worth less');
+  // Exact weighted coverage on one agent
+  const ag = new UserAgent(0, 100, ['Feature A', 'Feature B'], 10);
+  ag.evaluateProposition(50, ['Feature A'], 0.5, { weights: new Map([['Feature A', 3]]), mustHave: null });
+  assert.strictEqual(ag.featuresCoverage, 3 / 4, 'weighted coverage = 3 / (3 + 1)');
+  assert.strictEqual(ag.decision, 'buy');
+  ag.evaluateProposition(50, ['Feature B'], 0.5, { weights: new Map([['Feature A', 3]]), mustHave: null });
+  assert.strictEqual(ag.featuresCoverage, 1 / 4);
+  assert.notStrictEqual(ag.decision, 'buy', 'below the minimum weighted coverage');
+  ag.evaluateProposition(50, ['Feature A'], 0.5);
+  assert.strictEqual(ag.featuresCoverage, 0.5, 'without a model every feature counts 1 (backwards compatible)');
+
+  // Must-have: a missing one is a deal-breaker, whatever the price (even free)
+  const must = runAbsSimulation({ ...base, featuresOffered: ABC, mustHave: ['Feature D'] });
+  const fb = must.featureBreakdown;
+  assert.strictEqual(fb.mustHave[0].offered, false);
+  assert.ok(fb.dealbreakerCount > 0 && fb.dealbreakerCount === fb.mustHave[0].agentsNeedingIt);
+  assert.ok(must.pmfScore < plain.pmfScore - 20);
+  assert.strictEqual(must.maybeCount, runAbsSimulation({ ...base, featuresOffered: ABC, mustHave: ['Feature D'] }).maybeCount);
+  const free = runAbsSimulation({ ...base, price: 0.01, featuresOffered: ABC, mustHave: ['Feature D'] });
+  assert.strictEqual(free.buyCount, free.totalAgents - free.maybeCount - free.noBuyCount);
+  assert.ok(free.noBuyCount >= free.featureBreakdown.dealbreakerCount, 'deal-breakers never buy, not even at a tiny price');
+  // Offering it removes the deal-breakers
+  const withD = runAbsSimulation({ ...base, featuresOffered: [...ABC, 'Feature D'], mustHave: ['Feature D'] });
+  assert.strictEqual(withD.featureBreakdown.dealbreakerCount, 0);
+  assert.ok(withD.pmfScore > plain.pmfScore, 'having the must-have and more features sells more');
+  // Must-have for a feature you do offer changes nothing
+  assert.strictEqual(runAbsSimulation({ ...base, featuresOffered: ABC, mustHave: ['Feature A'] }).buyCount, plain.buyCount);
+  // Custom features from the persona and from segments are known names
+  assert.ok(runAbsSimulation({ ...base, numAgents: 200, featuresOffered: ['Export'], persona: { featuresNeeded: ['Export', 'SSO'] }, mustHave: ['SSO'] }).featureBreakdown.dealbreakerCount > 0);
+  assert.ok(runAbsSimulation({ price: 40, numAgents: 200, seed: 1, featuresOffered: ['x'], wtpDistribution: 'segmented', segments: [{ name: 'a', share: 1, wtpRange: [20, 90], featuresNeeded: ['x', 'y'] }], featureWeights: { y: 2 } }));
+  // Through the helpers
+  assert.ok(quickValidate(40, 15, {}, { seed: 1, numAgents: 500, featuresOffered: onlyA, featureWeights: heavyA }).pmfScore > quickValidate(40, 15, {}, { seed: 1, numAgents: 500, featuresOffered: onlyA }).pmfScore);
+  assert.ok(runMonteCarlo({ price: 40, runs: 10, seed: 1, numAgents: 100, featuresOffered: ABC, mustHave: ['Feature D'] }).pmfScore.mean < runMonteCarlo({ price: 40, runs: 10, seed: 1, numAgents: 100, featuresOffered: ABC }).pmfScore.mean);
+  // Validation
+  for (const bad of [{ featureWeights: { 'Feature Z': 2 } }, { featureWeights: { 'Feature A': -1 } }, { featureWeights: { 'Feature A': 'x' } }, { featureWeights: [1] }, { featureWeights: null },
+    { mustHave: 'Feature A' }, { mustHave: ['nope'] }, { mustHave: [''] }, { mustHave: [3] }]) {
+    assert.throws(() => runAbsSimulation({ ...base, featuresOffered: ABC, ...bad }), e => e instanceof RangeError || e instanceof TypeError, `should reject ${JSON.stringify(bad)}`);
+  }
+  assert.throws(() => runAbsSimulation({ ...base, mustHave: ['Feature A'] }), /need featuresOffered/);
+
+  // CLI
+  const fs6 = require('fs'), os6 = require('os'), path6 = require('path');
+  const out6 = cli('40', '--seed', '1', '--agents', '2000', '--features', 'Feature A,Feature B,Feature C', '--must-have', 'Feature D', '--feature-weights', 'Feature A=3');
+  assert.ok(out6.includes('Must-have: Feature D (NOT offered)') && out6.includes('they never buy'), out6);
+  assert.ok(!cli('40', '--seed', '1', '--features', 'Feature A').includes('Must-have'), 'nothing changes without the flags');
+  assert.ok(cli('sweep', '30', '80', '--step', '10', '--runs', '10', '--features', 'Feature A', '--feature-weights', 'Feature A=5').includes('features: Feature A'));
+  const dir6 = fs6.mkdtempSync(path6.join(os6.tmpdir(), 'abs-fw-'));
+  const cfg6 = path6.join(dir6, 'fw.json');
+  fs6.writeFileSync(cfg6, JSON.stringify({ price: 40, features: ['Feature A', 'Feature B'], featureWeights: { 'Feature A': 3 }, mustHave: ['Feature A'], agents: 500 }));
+  assert.ok(cli('--config', cfg6, '--seed', '1').includes('Must-have: Feature A (offered)'), 'weights and must-haves in the config');
+  const failsF = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(failsF('40', '--must-have', 'Feature A').includes('need --features'));
+  assert.ok(failsF('40', '--features', 'Feature A', '--feature-weights', 'Feature A').includes('is not NAME=WEIGHT'));
+  assert.ok(failsF('40', '--features', 'Feature A', '--feature-weights', 'Feature A=x').includes('is not NAME=WEIGHT'));
+  assert.ok(failsF('40', '--features', 'Feature A', '--must-have', 'Nope').includes('unknown feature "Nope"'));
+  fs6.rmSync(dir6, { recursive: true, force: true });
 }
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
