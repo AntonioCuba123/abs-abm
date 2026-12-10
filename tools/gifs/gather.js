@@ -10,8 +10,8 @@ const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.ex
 const code = d => d.map(a => a.decision === 'buy' ? 'b' : a.decision === 'maybe' ? 'm' : 'n').join('');
 const D = {};
 
-// 1) The crowd: 150 agents, evaluated at every integer price from 20 to 90
-const N = 150;
+// 1) The crowd: 999 agents, evaluated at every integer price from 20 to 90
+const N = 999;
 const crowd = run({ price: 49, numAgents: N, seed: 5, agentDetailLimit: N });
 D.crowd = { wtp: crowd.agentDetails.map(a => a.wtp), byPrice: {} };
 for (let p = 20; p <= 90; p++) D.crowd.byPrice[p] = code(run({ price: p, numAgents: N, seed: 5, agentDetailLimit: N }).agentDetails);
