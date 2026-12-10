@@ -1,7 +1,7 @@
 // Essentially deterministic tests: the simulation is random, so we
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation, sweepPrices, summarizeWtp, createRng, shuffle } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, summarizeWtp, createRng, shuffle } = require('../src/simulation');
 const { parseWtpCsv } = require('../src/data');
 
 const avgPmf = (price, runs = 300) => {
@@ -241,6 +241,86 @@ assert.throws(() => parseWtpCsv('wtp\nabc\n'), /No positive numeric values/);
   fs.writeFileSync(wide, 'a,b\n1,10\n2,20\n3,30\n4,40\n5,50\n');
   assert.ok(String(fails('30', '--wtp-file', wide)).includes('--wtp-col'), 'several columns need --wtp-col');
   assert.ok(cli('30', '--wtp-file', wide, '--wtp-col', 'b', '--seed', '1').includes('column "b"'));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- Monte Carlo: P10/P50/P90 across simulated cohorts ----
+const mc = runMonteCarlo({ price: 49, runs: 200, seed: 1, unitCost: 20 });
+assert.deepStrictEqual(mc, runMonteCarlo({ price: 49, runs: 200, seed: 1, unitCost: 20 }), 'Monte Carlo is reproducible with a seed');
+for (const k of ['pmfScore', 'expectedRevenue', 'expectedProfit']) {
+  assert.ok(mc[k].p10 <= mc[k].p50 && mc[k].p50 <= mc[k].p90, `${k}: p10 <= p50 <= p90`);
+}
+assert.ok(mc.pmfScore.p10 < mc.pmfScore.p90, 'cohorts of 30 agents must show some spread');
+assert.ok(mc.pmfScore.mean > 55 && mc.pmfScore.mean < 68, `mean PMF at $49 ~62%: ${mc.pmfScore.mean}`);
+assert.ok(Math.abs(mc.expectedProfit.mean - (mc.expectedRevenue.mean - 20 * mc.pmfScore.mean / 100)) < 0.05, 'profit = revenue - cost x buyers');
+const one = runMonteCarlo({ price: 49, runs: 1, seed: 3 });
+assert.ok(one.pmfScore.p10 === one.pmfScore.p50 && one.pmfScore.p50 === one.pmfScore.p90, 'one run has no spread');
+assert.ok(!('expectedProfit' in one), 'no profit without unit cost');
+assert.throws(() => runMonteCarlo({ price: 49, runs: 0 }), RangeError);
+assert.throws(() => runMonteCarlo({ price: 49, runs: 5, seed: 1.5 }), RangeError);
+const swMc = sweepPrices({ minPrice: 40, maxPrice: 60, step: 10, unitCost: 20, runs: 50 });
+for (const pt of swMc.points) {
+  for (const k of ['pmfScore', 'expectedRevenue', 'expectedProfit']) {
+    assert.ok(pt.range[k].p10 <= pt.range[k].p50 && pt.range[k].p50 <= pt.range[k].p90, `sweep $${pt.price} ${k} band ordered`);
+  }
+}
+// A price below cost has a negative margin: the band must still be ordered (p10 <= p90)
+const neg = sweepPrices({ minPrice: 10, maxPrice: 20, step: 10, unitCost: 30, runs: 30 });
+assert.ok(neg.points.every(pt => pt.range.expectedProfit.p10 <= pt.range.expectedProfit.p90), 'negative-margin band is ordered');
+
+// CLI: --runs and --format
+{
+  const jsonOut = JSON.parse(cli('sweep', '40', '60', '--step', '10', '--cost', '20', '--format', 'json'));
+  assert.strictEqual(jsonOut.points.length, 3);
+  assert.ok(jsonOut.points[0].range.pmfScore.p10 !== undefined);
+  const csvLines = cli('sweep', '40', '60', '--step', '10', '--cost', '20', '--format', 'csv').trim().split('\n');
+  assert.strictEqual(csvLines.length, 4, 'header + 3 prices');
+  assert.ok(csvLines[0].startsWith('price,pmf_score,pmf_p10') && csvLines[0].endsWith('best_revenue,best_profit'));
+  assert.strictEqual(csvLines[1].split(',').length, csvLines[0].split(',').length, 'rows match the header width');
+  assert.ok(csvLines.some(l => l.endsWith(',true')), 'the best-profit price is flagged');
+  // json/csv keep stdout machine-readable: warnings go to stderr
+  assert.doesNotThrow(() => JSON.parse(cli('sweep', '20', '39', '--step', '10', '--format', 'json')));
+  const single = JSON.parse(cli('49', '--seed', '8', '--format', 'json'));
+  assert.strictEqual(single.pmfScore, 63.33);
+  assert.ok(!('agentDetails' in single));
+  assert.ok(cli('49', '--seed', '8', '--format', 'csv').startsWith('price,pmf_score,buy,maybe,no_buy'));
+  const table = cli('49', '--runs', '50', '--seed', '1', '--cost', '20');
+  assert.ok(table.includes('P10') && table.includes('P90') && table.includes('Runs: 50 × 30 agents'));
+  const mcJson = JSON.parse(cli('49', '--runs', '50', '--seed', '1', '--format', 'json'));
+  assert.strictEqual(mcJson.runs, 50);
+  assert.ok(cli('49', '--runs', '50', '--seed', '1', '--format', 'csv').split('\n')[0].includes('pmf_p10'));
+  const fails2 = (...a) => { try { cli(...a); return false; } catch (e) { return String(e.stderr); } };
+  assert.ok(String(fails2('49', '--format', 'xml')).includes('--format must be'));
+  assert.ok(String(fails2('49', '--runs', '0')).includes('--runs must be'));
+}
+
+// Review findings (Codex, #7)
+{
+  // Sub-cent economics survive in Monte Carlo (same as sweepPrices)
+  const tinyMc = runMonteCarlo({ price: 0.001, unitCost: 0.0005, runs: 20, seed: 1, wtpRange: [0.002, 0.004] });
+  assert.ok(tinyMc.expectedRevenue.mean > 0 && tinyMc.expectedProfit.mean > 0, 'sub-cent revenue/profit must not be zeroed');
+  // Large json/csv output piped to another process must not be truncated
+  const { spawnSync } = require('child_process');
+  const cliPath = require('path').join(__dirname, '..', 'src', 'cli.js');
+  for (let i = 0; i < 3; i++) {
+    const out = spawnSync(process.execPath, [cliPath, 'sweep', '1', '500', '--step', '1', '--runs', '1', '--format', 'json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    assert.strictEqual(out.status, 0);
+    assert.strictEqual(JSON.parse(out.stdout).points.length, 500, 'piped json must be complete');
+    const csvOut = spawnSync(process.execPath, [cliPath, 'sweep', '1', '500', '--step', '1', '--runs', '1', '--format', 'csv'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    assert.strictEqual(csvOut.stdout.trim().split('\n').length, 501, 'piped csv must be complete');
+  }
+  // Data-quality warnings are still emitted (on stderr) in machine-readable modes
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abs-warn-'));
+  const f = path.join(dir, 'w.csv');
+  fs.writeFileSync(f, 'wtp\n10\n20\n30\nabc\n40\n50\n');
+  for (const args of [['30', '--format', 'json'], ['30', '--format', 'csv'], ['sweep', '10', '50', '--step', '10', '--format', 'json'], ['30', '--runs', '5', '--format', 'json']]) {
+    const o = spawnSync(process.execPath, [cliPath, ...args, '--wtp-file', f, '--seed', '1'], { encoding: 'utf8' });
+    assert.strictEqual(o.status, 0, args.join(' '));
+    assert.ok(o.stderr.includes('Only 5 responses') && o.stderr.includes('skipped'), `warnings on stderr for ${args.join(' ')}`);
+    assert.ok(!o.stdout.includes('Only 5 responses'), 'stdout stays data-only');
+    if (args.includes('json')) assert.ok(JSON.parse(o.stdout).wtp.n === 5, 'json carries the data summary');
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

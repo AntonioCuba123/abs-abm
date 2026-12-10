@@ -367,6 +367,56 @@ function decimalPlaces(x) {
   return Math.min(12, Math.max(0, frac - Number(exp)));
 }
 
+const round2 = x => Math.round(x * 100) / 100;
+/** Significant digits (not fixed decimals): sub-cent prices or revenues are not zeroed out. */
+const sig = x => Number(x.toPrecision(8));
+
+/** P10 / P50 / P90 of a list of per-run values. */
+function spread(values, round) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return { p10: round(quantile(sorted, 0.1)), p50: round(quantile(sorted, 0.5)), p90: round(quantile(sorted, 0.9)) };
+}
+
+function validateRuns(runs, seed) {
+  if (!Number.isInteger(runs) || runs < 1) throw new RangeError(`invalid runs: ${runs}. Must be an integer >= 1`);
+  if (seed !== undefined && !Number.isInteger(seed)) throw new RangeError(`invalid seed: ${seed}. Must be an integer`);
+}
+
+/**
+ * Monte Carlo at one price: runs the simulation `runs` times (each run is a new cohort of
+ * `numAgents` agents; run r uses `seed + r` if a seed is given) and summarizes the spread.
+ *
+ * The P10/P50/P90 band shows how much the outcome varies between simulated cohorts (sampling
+ * noise). It does NOT cover uncertainty in your assumptions (e.g. the WTP range): for that,
+ * repeat with different WTP assumptions.
+ *
+ * @param {object} config - Same as runAbsSimulation, plus `runs` (default 100). `numAgents` defaults to 30.
+ * @returns {{runs: number, numAgents: number, price: number, pmfScore: object, expectedRevenue: object, expectedProfit?: object}}
+ *   each metric is `{mean, p10, p50, p90}`
+ */
+function runMonteCarlo(config = {}) {
+  const { runs = 100, seed, numAgents = 30, ...rest } = config;
+  validateRuns(runs, seed);
+  const pmf = [];
+  const revenue = [];
+  const profit = [];
+  let price;
+  for (let r = 0; r < runs; r++) {
+    const res = runAbsSimulation({ ...rest, numAgents, seed: seed === undefined ? undefined : seed + r });
+    // Economics from the unrounded buyer share (runAbsSimulation rounds money to cents,
+    // which would zero out sub-cent prices and margins)
+    const rate = res.buyCount / numAgents;
+    price = rest.price ?? 49;
+    pmf.push(res.pmfScore);
+    revenue.push(price * rate);
+    if (rest.unitCost !== undefined) profit.push((price - rest.unitCost) * rate);
+  }
+  const summary = (values, round) => ({ mean: round(values.reduce((a, b) => a + b, 0) / values.length), ...spread(values, round) });
+  const out = { runs, numAgents, price, pmfScore: summary(pmf, round2), expectedRevenue: summary(revenue, sig) };
+  if (profit.length) out.expectedProfit = summary(profit, sig);
+  return out;
+}
+
 /**
  * Price sweep: repeats the simulation at each price in the range and averages the results.
  * Uses the same seeds at every price (common random numbers), so the curve is
@@ -389,14 +439,10 @@ function sweepPrices(options = {}) {
   if (!Number.isFinite(maxPrice) || maxPrice <= minPrice) throw new RangeError(`invalid maxPrice: ${maxPrice}. Must be greater than minPrice (${minPrice})`);
   const step = options.step === undefined ? (maxPrice - minPrice) / 20 : options.step;
   if (!Number.isFinite(step) || step <= 0) throw new RangeError(`invalid step: ${step}. Must be a number greater than 0`);
-  if (!Number.isInteger(runs) || runs < 1) throw new RangeError(`invalid runs: ${runs}. Must be an integer >= 1`);
-  if (!Number.isInteger(seed)) throw new RangeError(`invalid seed: ${seed}. Must be an integer`);
+  validateRuns(runs, seed);
   const count = Math.floor((maxPrice - minPrice) / step + 1e-9) + 1;
   if (count > 500) throw new RangeError(`Too many prices (${count}). Increase step or reduce the range (maximum 500)`);
 
-  const round2 = x => Math.round(x * 100) / 100;
-  // Significant digits (not fixed decimals): sub-cent prices or revenues are not zeroed out
-  const sig = x => Number(x.toPrecision(8));
   const { step: _ignored, ...simConfig } = rest;
   // Prices keep the precision of the inputs (not rounded to cents)
   const priceDecimals = Math.max(decimalPlaces(minPrice), decimalPlaces(step));
@@ -404,12 +450,24 @@ function sweepPrices(options = {}) {
   for (let i = 0; i < count; i++) {
     const price = Number((minPrice + i * step).toFixed(priceDecimals));
     let buys = 0;
+    const rates = []; // per-run fraction of agents who buy (one value per simulated cohort)
     for (let r = 0; r < runs; r++) {
-      buys += runAbsSimulation({ ...simConfig, price, numAgents, seed: seed + r }).buyCount;
+      const buyers = runAbsSimulation({ ...simConfig, price, numAgents, seed: seed + r }).buyCount;
+      buys += buyers;
+      rates.push(buyers / numAgents);
     }
     const buyRate = buys / (runs * numAgents); // fraction of agents who buy, averaged over runs
     const point = { price, pmfScore: round2(buyRate * 100), expectedRevenue: sig(price * buyRate) };
-    if (unitCost !== undefined) point.expectedProfit = sig((price - unitCost) * buyRate);
+    // P10/P50/P90 across the simulated cohorts (sampling noise, not assumption uncertainty)
+    const range = {
+      pmfScore: spread(rates.map(x => x * 100), round2),
+      expectedRevenue: spread(rates.map(x => price * x), sig)
+    };
+    if (unitCost !== undefined) {
+      point.expectedProfit = sig((price - unitCost) * buyRate);
+      range.expectedProfit = spread(rates.map(x => (price - unitCost) * x), sig);
+    }
+    point.range = range;
     points.push(point);
   }
 
@@ -427,4 +485,4 @@ function sweepPrices(options = {}) {
   return { points, best, plateau, runs };
 }
 
-module.exports = { runAbsSimulation, quickValidate, sweepPrices, summarizeWtp, UserAgent, createRng, shuffle };
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, summarizeWtp, UserAgent, createRng, shuffle };

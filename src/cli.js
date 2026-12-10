@@ -3,7 +3,7 @@
 //   abs <price> [tolerance] [options]
 //   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
-const { quickValidate, sweepPrices, summarizeWtp } = require('./simulation');
+const { quickValidate, runMonteCarlo, sweepPrices, summarizeWtp } = require('./simulation');
 const { parseWtpCsv } = require('./data');
 
 const USAGE = `Usage:
@@ -18,6 +18,8 @@ Options:
   --smooth                           smooth the observed WTP distribution (helps with small samples)
   --cost N                           unit cost: shows expected profit
   --seed N                           seed (reproducible result)
+  --runs N                           simulation runs: with N > 1 reports P10/P50/P90 (default: 1; sweep: 100)
+  --format table|json|csv            output format (default: table)
 
 Examples:
   abs 49
@@ -26,7 +28,9 @@ Examples:
   abs 49 --cost 20             # with a $20 unit cost: shows expected profit
   abs 49 --features "Feature A,Feature B" --seed 42
   abs sweep 20 100 --cost 20   # price curve and optimal price by revenue and by profit
-  abs sweep 5 15 --wtp-file survey.csv --cost 3   # use real survey answers instead of an assumed range`;
+  abs sweep 5 15 --wtp-file survey.csv --cost 3   # use real survey answers instead of an assumed range
+  abs 49 --runs 200 --cost 20 --seed 1            # P10/P50/P90 across 200 simulated cohorts
+  abs sweep 20 100 --cost 20 --format csv > sweep.csv`;
 
 function fail(msg) {
   console.error((msg ? msg + '\n' : '') + USAGE);
@@ -47,7 +51,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -105,9 +109,9 @@ const wtpSmoothing = Boolean(opts.smooth);
 
 function printWtpInfo() {
   if (!wtpInfo) return;
-  console.log(`WTP data: ${opts['wtp-file']} · column "${wtpInfo.column}" · n=${wtpInfo.n} · median ${money(wtpInfo.median)} · 10th–90th percentile ${money(wtpInfo.p10)}–${money(wtpInfo.p90)}` + (wtpSmoothing ? ' · smoothed' : ''));
-  if (wtpInfo.skipped) console.log(`ℹ ${wtpInfo.skipped} row(s) skipped (not a positive number).`);
-  if (wtpInfo.n < 20) console.log(`⚠ Only ${wtpInfo.n} responses: the demand curve will be coarse. Collect more data or try --smooth.`);
+  note(`WTP data: ${opts['wtp-file']} · column "${wtpInfo.column}" · n=${wtpInfo.n} · median ${money(wtpInfo.median)} · 10th–90th percentile ${money(wtpInfo.p10)}–${money(wtpInfo.p90)}` + (wtpSmoothing ? ' · smoothed' : ''));
+  if (wtpInfo.skipped) note(`ℹ ${wtpInfo.skipped} row(s) skipped (not a positive number).`);
+  if (wtpInfo.n < 20) note(`⚠ Only ${wtpInfo.n} responses: the demand curve will be coarse. Collect more data or try --smooth.`);
 }
 
 let seed;
@@ -115,88 +119,179 @@ if (opts.seed !== undefined) {
   seed = Number(opts.seed);
   if (!Number.isInteger(seed)) fail('--seed must be an integer');
 }
+const format = opts.format === undefined ? 'table' : opts.format;
+if (!['table', 'json', 'csv'].includes(format)) fail('--format must be table, json or csv');
+const machine = format !== 'table';
+// In json/csv modes stdout carries only data; notes and warnings go to stderr
+const note = msg => (machine ? console.error(msg) : console.log(msg));
+const csvCell = v => (v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 const persona = wtpRange ? { wtpRange } : {};
 
 // ---- Subcommand: sweep -------------------------------------------------------
-if (positional[0] === 'sweep') {
-  if (positional.length !== 3) fail('sweep needs <min> and <max>');
-  const minPrice = num(positional[1], '<min>');
-  const maxPrice = num(positional[2], '<max>');
-  if (maxPrice <= minPrice) fail('<max> must be greater than <min>');
-  const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 100;
-  const step = opts.step !== undefined ? num(opts.step, '--step') : undefined;
+const band = (b, f) => `P10 ${f(b.p10)} · P50 ${f(b.p50)} · P90 ${f(b.p90)}`;
+const pct = x => x.toFixed(1) + '%';
 
-  let res;
-  try {
-    res = sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, persona, featuresOffered: features, wtpSamples, wtpSmoothing });
-  } catch (e) {
-    fail(e.message);
-  }
+// Everything runs inside main() and returns normally (no process.exit) so stdout is flushed
+// even when piped; process.exit() could truncate large json/csv output.
+function main() {
+  if (positional[0] === 'sweep') {
+    if (positional.length !== 3) fail('sweep needs <min> and <max>');
+    const minPrice = num(positional[1], '<min>');
+    const maxPrice = num(positional[2], '<max>');
+    if (maxPrice <= minPrice) fail('<max> must be greater than <min>');
+    const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 100;
+    const step = opts.step !== undefined ? num(opts.step, '--step') : undefined;
 
-  const hasCost = unitCost !== undefined;
-  const metric = hasCost ? 'expectedProfit' : 'expectedRevenue';
-  const bestRev = res.best.revenue.price;
-  const bestProfit = hasCost ? res.best.profit.price : undefined;
-  const maxVal = Math.max(...res.points.map(p => p[metric]), 0);
-  const BAR = 24;
-
-  const w = wtpRange || [30, 80];
-  console.log(`Price sweep $${minPrice}–$${maxPrice} · ${res.points.length} prices · ${runs} runs × 30 agents · ${wtpInfo ? 'observed WTP' : `WTP $${w[0]}–$${w[1]}`}` +
-    (hasCost ? ` · cost ${money(unitCost)}` : '') + (features ? ` · features: ${features.join(', ')}` : ''));
-  printWtpInfo();
-  console.log('');
-  console.log(`${'Price'.padStart(8)} ${'PMF'.padStart(7)} ${'Revenue'.padStart(9)}` + (hasCost ? ` ${'Profit'.padStart(9)}` : '') + `  Bar: ${hasCost ? 'profit' : 'revenue'}`);
-  for (const p of res.points) {
-    const bar = '█'.repeat(maxVal > 0 ? Math.round(Math.max(p[metric], 0) / maxVal * BAR) : 0);
-    const marks = [p.price === bestRev ? 'max revenue' : '', hasCost && p.price === bestProfit ? 'max profit' : ''].filter(Boolean).join(', ');
-    console.log(`${('$' + p.price).padStart(8)} ${(p.pmfScore.toFixed(1) + '%').padStart(7)} ${money(p.expectedRevenue).padStart(9)}` +
-      (hasCost ? ` ${money(p.expectedProfit).padStart(9)}` : '') + `  ${bar.padEnd(BAR)}${marks ? ' ◀ ' + marks : ''}`);
-  }
-  console.log('');
-  console.log(`Price that maximizes revenue:  $${bestRev}  (${money(res.best.revenue.expectedRevenue)} per potential customer)`);
-  if (hasCost) {
-    if (res.best.profit.expectedProfit > 0) {
-      console.log(`Price that maximizes profit:   $${bestProfit}  (${money(res.best.profit.expectedProfit)} per potential customer)`);
-    } else {
-      console.log('⚠ No price in this range yields a positive profit with that cost and WTP.');
+    let res;
+    try {
+      res = sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, persona, featuresOffered: features, wtpSamples, wtpSmoothing });
+    } catch (e) {
+      fail(e.message);
     }
+
+    const hasCost = unitCost !== undefined;
+    const metric = hasCost ? 'expectedProfit' : 'expectedRevenue';
+    const bestRev = res.best.revenue.price;
+    const bestProfit = hasCost ? res.best.profit.price : undefined;
+    const firstPrice = res.points[0].price;
+    const lastPrice = res.points[res.points.length - 1].price;
+    const endNotes = [];
+    if (lastPrice < maxPrice) {
+      endNotes.push(`ℹ With --step ${step ?? 'auto'} the last price evaluated is $${lastPrice} (you asked for up to $${maxPrice}).`);
+    }
+    if ([bestRev, bestProfit].some(p => p !== undefined && (p === firstPrice || p === lastPrice))) {
+      endNotes.push('⚠ The optimum is at an end of the evaluated range: widen it to confirm there is no better price outside.');
+    }
+    const noProfit = hasCost && !(res.best.profit.expectedProfit > 0);
+
+    if (machine) printWtpInfo();
+    if (format === 'json') {
+      console.log(JSON.stringify({ ...res, wtp: wtpInfo, notes: endNotes.concat(noProfit ? ['No price in this range yields a positive profit.'] : []) }, null, 2));
+      endNotes.forEach(n => console.error(n));
+      return;
+    }
+    if (format === 'csv') {
+      const cols = ['price', 'pmf_score', 'pmf_p10', 'pmf_p50', 'pmf_p90', 'expected_revenue', 'revenue_p10', 'revenue_p50', 'revenue_p90']
+        .concat(hasCost ? ['expected_profit', 'profit_p10', 'profit_p50', 'profit_p90'] : [], ['best_revenue'], hasCost ? ['best_profit'] : []);
+      console.log(cols.join(','));
+      for (const p of res.points) {
+        const g = p.range;
+        const row = [p.price, p.pmfScore, g.pmfScore.p10, g.pmfScore.p50, g.pmfScore.p90, p.expectedRevenue, g.expectedRevenue.p10, g.expectedRevenue.p50, g.expectedRevenue.p90]
+          .concat(hasCost ? [p.expectedProfit, g.expectedProfit.p10, g.expectedProfit.p50, g.expectedProfit.p90] : [], [p.price === bestRev], hasCost ? [p.price === bestProfit] : []);
+        console.log(row.map(csvCell).join(','));
+      }
+      endNotes.forEach(n => console.error(n));
+      return;
+    }
+
+    const maxVal = Math.max(...res.points.map(p => p[metric]), 0);
+    const BAR = 24;
+
+    const w = wtpRange || [30, 80];
+    console.log(`Price sweep $${minPrice}–$${maxPrice} · ${res.points.length} prices · ${runs} runs × 30 agents · ${wtpInfo ? 'observed WTP' : `WTP $${w[0]}–$${w[1]}`}` +
+      (hasCost ? ` · cost ${money(unitCost)}` : '') + (features ? ` · features: ${features.join(', ')}` : ''));
+    printWtpInfo();
+    console.log('');
+    console.log(`${'Price'.padStart(8)} ${'PMF'.padStart(7)} ${'Revenue'.padStart(9)}` + (hasCost ? ` ${'Profit'.padStart(9)}` : '') + `  Bar: ${hasCost ? 'profit' : 'revenue'}`);
+    for (const p of res.points) {
+      const bar = '█'.repeat(maxVal > 0 ? Math.round(Math.max(p[metric], 0) / maxVal * BAR) : 0);
+      const marks = [p.price === bestRev ? 'max revenue' : '', hasCost && p.price === bestProfit ? 'max profit' : ''].filter(Boolean).join(', ');
+      console.log(`${('$' + p.price).padStart(8)} ${(p.pmfScore.toFixed(1) + '%').padStart(7)} ${money(p.expectedRevenue).padStart(9)}` +
+        (hasCost ? ` ${money(p.expectedProfit).padStart(9)}` : '') + `  ${bar.padEnd(BAR)}${marks ? ' ◀ ' + marks : ''}`);
+    }
+    console.log('');
+    console.log(`Price that maximizes revenue:  $${bestRev}  (${money(res.best.revenue.expectedRevenue)} per potential customer)`);
+    if (hasCost) {
+      if (!noProfit) {
+        console.log(`Price that maximizes profit:   $${bestProfit}  (${money(res.best.profit.expectedProfit)} per potential customer)`);
+      } else {
+        console.log('⚠ No price in this range yields a positive profit with that cost and WTP.');
+      }
+    }
+    if (res.plateau.min !== null) {
+      console.log(`Near-optimal zone (≥98% of max ${hasCost ? 'profit' : 'revenue'}): $${res.plateau.min}–$${res.plateau.max}`);
+    }
+    const bestPoint = hasCost && !noProfit ? res.best.profit : res.best.revenue;
+    if (runs > 1) {
+      const g = bestPoint.range[metric];
+      console.log(`Spread at $${bestPoint.price} (${metric === 'expectedProfit' ? 'profit' : 'revenue'} per potential customer): ${band(g, money)}`);
+      console.log(`  ↳ varies across ${runs} simulated cohorts of 30 agents; it does not include uncertainty in your WTP assumption.`);
+    }
+    endNotes.forEach(n => console.log(n));
+    console.log(`(Base seed ${seed === undefined ? 1 : seed}: the sweep is reproducible)`);
+    return;
   }
-  if (res.plateau.min !== null) {
-    console.log(`Near-optimal zone (≥98% of max ${hasCost ? 'profit' : 'revenue'}): $${res.plateau.min}–$${res.plateau.max}`);
+
+  // ---- Single price --------------------------------------------------------------
+  const price = Number(positional[0]);
+  const tolerance = positional[1] !== undefined ? Number(positional[1]) : 15;
+
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(tolerance) || tolerance <= 0) {
+    fail();
   }
-  const firstPrice = res.points[0].price;
-  const lastPrice = res.points[res.points.length - 1].price;
-  if (lastPrice < maxPrice) {
-    console.log(`ℹ With --step ${step ?? 'auto'} the last price evaluated is $${lastPrice} (you asked for up to $${maxPrice}).`);
+  const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 1;
+
+  if (runs > 1) {
+    const mc = runMonteCarlo({ price, tolerance, persona, featuresOffered: features, unitCost, seed, wtpSamples, wtpSmoothing, runs });
+    if (machine) printWtpInfo();
+    if (format === 'json') {
+      console.log(JSON.stringify({ ...mc, wtp: wtpInfo }, null, 2));
+    } else if (format === 'csv') {
+      const metrics = ['pmfScore', 'expectedRevenue'].concat(unitCost !== undefined ? ['expectedProfit'] : []);
+      const names = { pmfScore: 'pmf', expectedRevenue: 'revenue', expectedProfit: 'profit' };
+      console.log(['price', 'runs'].concat(...metrics.map(m => ['mean', 'p10', 'p50', 'p90'].map(k => `${names[m]}_${k}`))).join(','));
+      console.log([price, runs].concat(...metrics.map(m => [mc[m].mean, mc[m].p10, mc[m].p50, mc[m].p90])).map(csvCell).join(','));
+    } else {
+      console.log(`Price: $${price}`);
+      if (features) console.log(`Features: ${features.join(', ')}`);
+      if (wtpRange) console.log(`Simulated WTP: $${wtpRange[0]}–$${wtpRange[1]}`);
+      printWtpInfo();
+      console.log(`Runs: ${runs} × ${mc.numAgents} agents`);
+      console.log(`PMF Score: ${pct(mc.pmfScore.mean)} mean (${band(mc.pmfScore, pct)})`);
+      console.log(`Expected revenue per potential customer: ${money(mc.expectedRevenue.mean)} mean (${band(mc.expectedRevenue, money)})`);
+      if (unitCost !== undefined) {
+        console.log(`Expected profit per potential customer: ${money(mc.expectedProfit.mean)} mean (${band(mc.expectedProfit, money)})`);
+        if (price < unitCost) console.log('⚠ The price is below the cost: every sale loses money.');
+      }
+      console.log('  ↳ P10–P90 varies across simulated cohorts; it does not include uncertainty in your WTP assumption.');
+      console.log(seed !== undefined
+        ? `(Base seed ${seed}: the result is reproducible)`
+        : '(Stochastic result: varies between runs; use --seed N to fix it)');
+    }
+    return;
   }
-  if ([bestRev, bestProfit].some(p => p !== undefined && (p === firstPrice || p === lastPrice))) {
-    console.log('⚠ The optimum is at an end of the evaluated range: widen it to confirm there is no better price outside.');
+
+  const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, seed, wtpSamples, wtpSmoothing });
+  if (machine) printWtpInfo();
+  if (format === 'json') {
+    const { agentDetails, ...summary } = r;
+    console.log(JSON.stringify({ price, seed, wtp: wtpInfo, ...summary }, null, 2));
+    if (unitCost !== undefined && price < unitCost) console.error('⚠ The price is below the cost: every sale loses money.');
+    return;
   }
-  console.log(`(Base seed ${seed === undefined ? 1 : seed}: the sweep is reproducible)`);
-  process.exit(0);
+  if (format === 'csv') {
+    const cols = ['price', 'pmf_score', 'buy', 'maybe', 'no_buy', 'total_agents', 'quality_score', 'expected_revenue'].concat(unitCost !== undefined ? ['expected_profit'] : []);
+    const row = [price, r.pmfScore, r.buyCount, r.maybeCount, r.noBuyCount, r.totalAgents, r.qualityScore, r.expectedRevenue].concat(unitCost !== undefined ? [r.expectedProfit] : []);
+    console.log(cols.join(','));
+    console.log(row.map(csvCell).join(','));
+    if (unitCost !== undefined && price < unitCost) console.error('⚠ The price is below the cost: every sale loses money.');
+    return;
+  }
+  console.log(`Price: $${price}`);
+  if (features) console.log(`Features: ${features.join(', ')}`);
+  if (wtpRange) console.log(`Simulated WTP: $${wtpRange[0]}–$${wtpRange[1]}`);
+  printWtpInfo();
+  console.log(`PMF Score: ${r.pmfScore}%`);
+  console.log(`Buy: ${r.buyCount} of ${r.totalAgents} agents (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
+  console.log(`Quality Score: ${r.qualityScore}%`);
+  console.log(`Expected revenue per potential customer: ${money(r.expectedRevenue)}`);
+  if (unitCost !== undefined) {
+    console.log(`Expected profit per potential customer: ${money(r.expectedProfit)} (unit margin ${money(price - unitCost)})`);
+    if (price < unitCost) console.log('⚠ The price is below the cost: every sale loses money.');
+  }
+  console.log(seed !== undefined
+    ? `(Seed ${seed}: the result is reproducible)`
+    : '(Stochastic result: varies between runs; use --seed N to fix it)');
 }
 
-// ---- Single price --------------------------------------------------------------
-const price = Number(positional[0]);
-const tolerance = positional[1] !== undefined ? Number(positional[1]) : 15;
-
-if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(tolerance) || tolerance <= 0) {
-  fail();
-}
-
-const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, seed, wtpSamples, wtpSmoothing });
-console.log(`Price: $${price}`);
-if (features) console.log(`Features: ${features.join(', ')}`);
-if (wtpRange) console.log(`Simulated WTP: $${wtpRange[0]}–$${wtpRange[1]}`);
-printWtpInfo();
-console.log(`PMF Score: ${r.pmfScore}%`);
-console.log(`Buy: ${r.buyCount} of ${r.totalAgents} agents (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
-console.log(`Quality Score: ${r.qualityScore}%`);
-console.log(`Expected revenue per potential customer: ${money(r.expectedRevenue)}`);
-if (unitCost !== undefined) {
-  console.log(`Expected profit per potential customer: ${money(r.expectedProfit)} (unit margin ${money(price - unitCost)})`);
-  if (price < unitCost) console.log('⚠ The price is below the cost: every sale loses money.');
-}
-console.log(seed !== undefined
-  ? `(Seed ${seed}: the result is reproducible)`
-  : '(Stochastic result: varies between runs; use --seed N to fix it)');
+main();

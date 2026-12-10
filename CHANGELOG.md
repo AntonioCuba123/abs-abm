@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0
+
+### New
+- **P10 / P50 / P90 bands**: `--runs N` in single-price mode (the sweep already had `--runs`), `runMonteCarlo()` in the API, and a `range` object with the bands on every `sweepPrices` point. The band measures variation between simulated cohorts, not uncertainty in your WTP assumption (documented).
+- **`--format table|json|csv`** for single-price, Monte Carlo and sweep modes. In `json`/`csv` mode stdout contains only data; notes and warnings go to stderr.
+- The sweep table now prints the spread (P10/P50/P90) at the optimal price.
+
 ## 2.4.0
 
 ### Changed

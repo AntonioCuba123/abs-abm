@@ -37,6 +37,8 @@ node src/cli.js 150 --wtp 100,300                    # your customers pay betwee
 node src/cli.js 49 --cost 20                         # with your unit cost: expected profit
 node src/cli.js 49 --seed 42                         # reproducible result
 node src/cli.js sweep 20 100 --cost 20               # price curve and optimal price
+node src/cli.js 49 --runs 200 --cost 20 --seed 1     # P10/P50/P90 across 200 simulated cohorts
+node src/cli.js sweep 20 100 --cost 20 --format csv  # machine-readable output (also json)
 ```
 
 (With `npm link` you can use `abs 49` directly.)
@@ -263,6 +265,8 @@ Price sweep $20–$100 · 9 prices · 100 runs × 30 agents · WTP $30–$80 · 
 Price that maximizes revenue:  $40  ($32.07 per potential customer)
 Price that maximizes profit:   $50  ($17.67 per potential customer)
 Near-optimal zone (≥98% of max profit): $50–$50
+Spread at $50 (profit per potential customer): P10 $14.00 · P50 $18.00 · P90 $21.00
+  ↳ varies across 100 simulated cohorts of 30 agents; it does not include uncertainty in your WTP assumption.
 (Base seed 1: the sweep is reproducible)
 ```
 
@@ -271,6 +275,32 @@ Near-optimal zone (≥98% of max profit): $50–$50
 - Without `--cost` it optimizes revenue; with `--cost`, profit (and it also shows the revenue-maximizing price so you can see the difference).
 - It warns if the optimum falls at an **end** of the range (widen it) or if **no price** yields a positive profit.
 - In code: `sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, wtpRange, featuresOffered, persona })` returns `{ points, best, plateau }`.
+
+### Spread: P10 / P50 / P90 (`--runs`)
+
+A single run of 30 agents is noisy. With `--runs N` the tool simulates N independent cohorts and reports the **mean** plus the **P10 / P50 / P90** band (pessimistic / median / optimistic):
+
+```bash
+node src/cli.js 49 --runs 200 --cost 20 --seed 1
+```
+
+```
+Price: $49
+Runs: 200 × 30 agents
+PMF Score: 61.5% mean (P10 50.0% · P50 61.7% · P90 73.3%)
+Expected revenue per potential customer: $30.14 mean (P10 $24.50 · P50 $30.21 · P90 $35.93)
+Expected profit per potential customer: $17.84 mean (P10 $14.50 · P50 $17.89 · P90 $21.27)
+  ↳ P10–P90 varies across simulated cohorts; it does not include uncertainty in your WTP assumption.
+(Base seed 1: the result is reproducible)
+```
+
+- **What the band means:** how much the outcome varies *between simulated cohorts* of agents (sampling noise). It does **not** include uncertainty in your assumptions (the WTP range): for that, repeat with different `--wtp` values, as in the cafe example.
+- In `abs sweep` the table shows the band at the optimal price, and `--format json|csv` include P10/P50/P90 for every price.
+- In code: `runMonteCarlo({ price, runs, seed, unitCost, ... })` returns `{ pmfScore, expectedRevenue, expectedProfit }`, each with `{ mean, p10, p50, p90 }`; every `sweepPrices` point has a `range` with the same bands.
+
+### Output formats (`--format`)
+
+`--format table` (default), `json` or `csv`. In `json`/`csv` mode stdout contains only data (notes and warnings go to stderr), so you can pipe it: `node src/cli.js sweep 20 100 --cost 20 --format csv > sweep.csv`.
 
 ### Effect of features
 
