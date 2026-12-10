@@ -1,7 +1,7 @@
 // Tests deterministas en lo esencial: la simulación es aleatoria, así que se
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, createRng } = require('../src/simulation');
 
 const avgPmf = (price, runs = 300) => {
   let s = 0;
@@ -22,5 +22,19 @@ assert.ok(mid >= 45 && mid <= 70, `PMF medio a $50 fuera de rango: ${mid.toFixed
 // Extremos => PMF bajo
 assert.ok(avgPmf(5) < 5, 'PMF a $5 debería ser ~0');
 assert.ok(avgPmf(99) < 15, 'PMF a $99 debería ser bajo');
+
+// Reproducibilidad: misma semilla => mismo resultado; semillas distintas => distinto
+const s1 = quickValidate(49, 15, {}, { seed: 7 });
+const s2 = quickValidate(49, 15, {}, { seed: 7 });
+assert.deepStrictEqual(s1, s2, 'misma semilla debe dar resultado idéntico');
+const r1 = createRng(1), r2 = createRng(1);
+assert.strictEqual(r1(), r2());
+const distinct = new Set([1, 2, 3, 4, 5].map(sd => quickValidate(49, 15, {}, { seed: sd }).pmfScore));
+assert.ok(distinct.size > 1, 'semillas distintas deberían variar el resultado');
+
+// Features: ofrecer las que los agentes necesitan reduce la desviación de features
+const dflt = quickValidate(49, 15, {}, { seed: 11 });
+const fit = quickValidate(49, 15, {}, { seed: 11, featuresOffered: ['Feature A', 'Feature B'] });
+assert.ok(fit.avgFeaturesDeviation < dflt.avgFeaturesDeviation, 'las features propias deben afectar el resultado');
 
 console.log(`OK (PMF medio a $50: ${mid.toFixed(1)}%)`);

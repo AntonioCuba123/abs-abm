@@ -28,34 +28,45 @@ Requiere Node.js 14+ (usa `?.`).
 ### Desde la terminal
 
 ```bash
-node src/cli.js 49          # o: npm link && abs 49
-node src/cli.js 49 20       # precio y tolerancia
+node src/cli.js 49                                   # precio
+node src/cli.js 49 20                                # precio y tolerancia
+node src/cli.js 49 --features "Feature A,Feature B"  # tus features
+node src/cli.js 49 --seed 42                         # resultado reproducible
 ```
 
-Salida típica (varía en cada corrida, es estocástico):
+(Con `npm link` puedes usar `abs 49` directamente.)
+
+Salida típica (sin `--seed` varía en cada corrida; es estocástico):
 
 ```
 Precio: $49
 PMF Score: 56.67%
 Buy: 17 de 30 agentes (maybe: 13, no-buy: 0)
 Quality Score: 91.2%
+(Resultado estocástico: varía entre corridas; usa --seed N para fijarlo)
 ```
+
+Con `--seed 42` el resultado siempre es el mismo (`PMF Score: 80%`, `Buy: 24 de 30`).
 
 ### Desde código
 
 ```js
 const { quickValidate, runAbsSimulation } = require('./src/simulation');
 
-// Validación rápida: 30 agentes, features fijas ('Core Feature', 'Basic Analytics')
+// Validación rápida: 30 agentes. quickValidate(precio, tolerancia, persona, opciones)
 const r = quickValidate(49);
 console.log(r.pmfScore, r.buyCount, r.qualityScore);
 
-// Con tus features, tamaño de muestra y cliente ideal (ICP)
-const res = runAbsSimulation({
+// Con tus features y una semilla para resultados reproducibles
+quickValidate(49, 15, {}, { featuresOffered: ['Feature A', 'Feature B'], seed: 42 });
+
+// Control total: tamaño de muestra y cliente ideal (ICP)
+runAbsSimulation({
   price: 49,
   featuresOffered: ['Feature A', 'Feature B'],
   numAgents: 100,
   tolerance: 15,
+  seed: 42,                       // opcional
   persona: {
     wtpRange: [30, 80],
     featuresNeeded: ['Feature A'],
@@ -64,7 +75,11 @@ const res = runAbsSimulation({
 });
 ```
 
-> `quickValidate(price, tolerance, persona)` **no recibe features**. Si quieres probar las tuyas, usa `runAbsSimulation`.
+> Si no indicas features, `quickValidate` usa `['Core Feature', 'Basic Analytics']`. Los agentes necesitan features llamadas `Feature A` … `Feature E` (o las de `persona.featuresNeeded`), así que usa esos nombres para que coincidan. Ten en cuenta que el **precio pesa mucho más que las features** en la decisión de compra.
+
+### Resultados reproducibles
+
+Sin `seed`, cada corrida usa `Math.random()` y el resultado cambia. Con `seed` (entero) se usa un generador con semilla: la misma semilla da exactamente el mismo resultado, útil para comparar escenarios o documentar un caso.
 
 ---
 
@@ -125,7 +140,7 @@ node test-heterogeneous.js          # tipos de usuario heterogéneos (script ind
 npm test
 ```
 
-Comprueba la forma del resultado y que el PMF promedio sea medio a $50 y casi nulo en extremos (promedia 300 corridas para no depender del azar).
+Comprueba la forma del resultado, que el PMF promedio sea medio a $50 y casi nulo en extremos (promedia 300 corridas para no depender del azar), que la misma semilla reproduzca el resultado y que las features afecten la desviación.
 
 ## Licencia y conducta
 

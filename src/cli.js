@@ -1,18 +1,58 @@
 #!/usr/bin/env node
-// CLI: abs <precio> [tolerancia]
+// CLI: abs <precio> [tolerancia] [--features "A,B"] [--seed N]
 const { quickValidate } = require('./simulation');
 
-const price = Number(process.argv[2]);
-const tolerance = process.argv[3] !== undefined ? Number(process.argv[3]) : 15;
+const USAGE = `Uso: abs <precio> [tolerancia] [--features "Feature A,Feature B"] [--seed N]
+Ejemplos:
+  abs 49
+  abs 49 20
+  abs 49 --features "Feature A,Feature B" --seed 42`;
 
-if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(tolerance) || tolerance <= 0) {
-  console.error('Uso: abs <precio> [tolerancia]\nEjemplo: abs 49');
+function fail(msg) {
+  console.error((msg ? msg + '\n' : '') + USAGE);
   process.exit(1);
 }
 
-const r = quickValidate(price, tolerance);
+const args = process.argv.slice(2);
+const positional = [];
+let features;
+let seed;
+
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === '--features' || a === '--seed') {
+    const v = args[++i];
+    if (v === undefined) fail(`Falta el valor de ${a}`);
+    if (a === '--features') {
+      features = v.split(',').map(f => f.trim()).filter(Boolean);
+      if (features.length === 0) fail('--features necesita al menos una feature');
+    } else {
+      seed = Number(v);
+      if (!Number.isInteger(seed)) fail('--seed debe ser un número entero');
+    }
+  } else if (a === '-h' || a === '--help') {
+    console.log(USAGE);
+    process.exit(0);
+  } else if (a.startsWith('--')) {
+    fail(`Opción desconocida: ${a}`);
+  } else {
+    positional.push(a);
+  }
+}
+
+const price = Number(positional[0]);
+const tolerance = positional[1] !== undefined ? Number(positional[1]) : 15;
+
+if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(tolerance) || tolerance <= 0) {
+  fail();
+}
+
+const r = quickValidate(price, tolerance, {}, { featuresOffered: features, seed });
 console.log(`Precio: $${price}`);
+if (features) console.log(`Features: ${features.join(', ')}`);
 console.log(`PMF Score: ${r.pmfScore}%`);
 console.log(`Buy: ${r.buyCount} de ${r.totalAgents} agentes (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
 console.log(`Quality Score: ${r.qualityScore}%`);
-console.log('(Resultado estocástico: varía entre corridas)');
+console.log(seed !== undefined
+  ? `(Semilla ${seed}: el resultado es reproducible)`
+  : '(Resultado estocástico: varía entre corridas; usa --seed N para fijarlo)');

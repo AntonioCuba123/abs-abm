@@ -50,6 +50,23 @@ class UserAgent {
 }
 
 /**
+ * Generador pseudoaleatorio con semilla (mulberry32).
+ * Misma semilla => misma secuencia => resultados reproducibles.
+ * @param {number} seed
+ * @returns {function(): number} función que devuelve un número en [0, 1)
+ */
+function createRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
  * Ejecuta la simulación ABM `abs` con configuración de ICP (Ideal Customer Profile)
  * @param {object} [config={}] - Configuración de la simulación (opcional)
  * @param {object} [config.persona={}] - Perfil de cliente ideal (buyer persona)
@@ -57,12 +74,16 @@ class UserAgent {
  * @param {Array} [config.featuresOffered] - Features que ofrece la startup
  * @param {number} [config.numAgents=50] - Número de agentes a simular
  * @param {number} [config.tolerance=15] - Margen de error aceptable
+ * @param {number} [config.seed] - Semilla opcional: con la misma semilla el resultado es idéntico entre corridas
  * @param {number} [config.persona.wtpRange=[30, 80]] - Rango de WTP (Willigness to Pay) de tu ICP
  * @param {Array} [config.persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
  * @param {number} [config.persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
  * @returns {object} Resultados del PMF con análisis de targeting
  */
 function runAbsSimulation(config = {}) {
+  // Aleatoriedad: reproducible si se da una semilla; Math.random en caso contrario
+  const rng = config.seed !== undefined ? createRng(config.seed) : Math.random;
+
   // Quick mode defaults - valores por defecto para validación instantánea
   const defaultConfig = {
     price: config.price || 49,        // Precio típico SaaS
@@ -98,7 +119,7 @@ function runAbsSimulation(config = {}) {
   
   for (let i = 0; i < numAgents; i++) {
     // Generar WTP aleatorio dentro del rango (considerando la persona/segmento)
-    const wtp = Math.random() * (effectiveWtpRange[1] - effectiveWtpRange[0]) + effectiveWtpRange[0];
+    const wtp = rng() * (effectiveWtpRange[1] - effectiveWtpRange[0]) + effectiveWtpRange[0];
     
     // Determinar features needed: si la persona tiene features definidas, usarlas;
     // Otherwise, features aleatorias típicas
@@ -107,10 +128,10 @@ function runAbsSimulation(config = {}) {
       // Usar las features definidas para esta persona/ICP
       featuresNeeded = [...persona.featuresNeeded];
       // Si se necesita más features, completamos con las posibles
-      if (featuresNeeded.length < 2 + Math.floor(Math.random() * 3)) {
+      if (featuresNeeded.length < 2 + Math.floor(rng() * 3)) {
         const allPossibleFeatures = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
-        const shuffled = allPossibleFeatures.sort(() => 0.5 - Math.random());
-        for (let j = 0; j < 2 + Math.floor(Math.random() * 3); j++) {
+        const shuffled = allPossibleFeatures.sort(() => 0.5 - rng());
+        for (let j = 0; j < 2 + Math.floor(rng() * 3); j++) {
           if (!featuresNeeded.includes(shuffled[j])) {
             featuresNeeded.push(shuffled[j]);
           }
@@ -118,10 +139,10 @@ function runAbsSimulation(config = {}) {
       }
     } else {
       // Generar features needed aleatorias (número entre 2-5 features típicas)
-      const numFeaturesNeeded = 2 + Math.floor(Math.random() * 3); // 2, 3, o 4 features
+      const numFeaturesNeeded = 2 + Math.floor(rng() * 3); // 2, 3, o 4 features
       const allPossibleFeatures = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
       // Seleccionar features aleatorias sin repetir
-      const shuffled = allPossibleFeatures.sort(() => 0.5 - Math.random());
+      const shuffled = allPossibleFeatures.sort(() => 0.5 - rng());
       featuresNeeded = [];
       for (let j = 0; j < numFeaturesNeeded; j++) {
         featuresNeeded.push(shuffled[j]);
@@ -200,16 +221,22 @@ function runAbsSimulation(config = {}) {
  * @param {number[]} [persona.wtpRange=[30, 80]] - Rango de WTP de tu cliente ideal
  * @param {string[]} [persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
  * @param {number} [persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
+ * @param {object} [options] - Opciones extra
+ * @param {string[]} [options.featuresOffered=['Core Feature','Basic Analytics']] - Features que ofreces
+ * @param {number} [options.seed] - Semilla para resultados reproducibles
  * @returns {object} Resultado PMF instantáneo con análisis de targeting por persona
  */
-function quickValidate(price, tolerance = 15, persona = {}) {
+function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
   return runAbsSimulation({
     price: price,
-    featuresOffered: ['Core Feature', 'Basic Analytics'],
+    featuresOffered: options.featuresOffered && options.featuresOffered.length > 0
+      ? options.featuresOffered
+      : ['Core Feature', 'Basic Analytics'],
     numAgents: 30, // Menos agentes para aún más rápido
     tolerance: tolerance,
-    persona: persona
+    persona: persona,
+    seed: options.seed
   });
 }
 
-module.exports = { runAbsSimulation, quickValidate, UserAgent };
+module.exports = { runAbsSimulation, quickValidate, UserAgent, createRng };
