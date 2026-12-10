@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const REPO = path.join(__dirname, '..', '..');
 const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens } = require(path.join(REPO, 'src', 'simulation'));
-const { parseWtpCsv } = require(path.join(REPO, 'src', 'data'));
+const { parseWtpCsv, parseVanWestendorp } = require(path.join(REPO, 'src', 'data'));
 
 const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.expectedRevenue, profit: p.expectedProfit, be: p.breakEvenUnits, buyers: p.expectedBuyers, net: p.expectedNetProfit, pbe: p.probBreakEven }));
 const code = d => d.map(a => a.decision === 'buy' ? 'b' : a.decision === 'maybe' ? 'm' : 'n').join('');
@@ -52,6 +52,16 @@ D.mSegmented = draw({ wtpDistribution: 'segmented', segments: JSON.parse(fs.read
 
 // 9) A handful of agents with every field (How it works)
 D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featuresOffered: ['Feature A', 'Feature B'] }).agentDetails;
+
+// Van Westendorp curves from the example survey (same definitions as the parser)
+{
+  const text = fs.readFileSync(path.join(REPO, 'examples', 'van-westendorp.csv'), 'utf8');
+  const vw = parseVanWestendorp(text);
+  const rows = text.split('\n').filter(l => l && !l.startsWith('#')).slice(1).map(l => l.split(',').map(Number));
+  const grid = []; for (let p = 5; p <= 80; p++) grid.push(p);
+  const share = f => grid.map(p => 100 * rows.filter(a => f(a, p)).length / rows.length);
+  D.vw = { grid, tooCheap: share((a, p) => a[0] >= p), cheap: share((a, p) => a[1] >= p), expensive: share((a, p) => a[2] <= p), tooExpensive: share((a, p) => a[3] <= p), points: vw.points, range: vw.range, n: vw.n };
+}
 
 fs.writeFileSync(process.argv[2], JSON.stringify(D));
 console.log('ok', Object.keys(D).join(', '));

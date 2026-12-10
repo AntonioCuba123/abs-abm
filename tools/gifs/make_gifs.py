@@ -689,12 +689,35 @@ def s_sensitivity(d, t):
     caption(d, t, 9.0, "The best price moves with the assumption. Pick one that holds up, then test it.", MUTED, y=665)
 
 
+CMD_VW = ("node src/cli.js survey van-westendorp examples/van-westendorp.csv", cli("survey", "van-westendorp", "examples/van-westendorp.csv"))
+def s_survey(d, t):
+    head(d, t, "Import a pricing survey", "Van Westendorp: where people stop objecting")
+    V = D["vw"]; xs = V["grid"]
+    ch = Chart((120, 190, 1190, 560), (5, 80), (0, 100), xticks=range(10, 81, 10), yticks=(0, 50, 100), yfmt=lambda v: f"{v:g}%")
+    ch.axes(d)
+    a = prog(t, 6.0, 0.8)
+    if a > 0:
+        x0, x1 = ch.X(V["range"]["min"]), ch.X(V["range"]["max"])
+        d.rectangle([x0, ch.Y(100), x1, ch.y1], fill=fade((34, 44, 40), a))
+        center(d, ch.Y(100) + 6, f"acceptable ${V['range']['min']:.0f}–${V['range']['max']:.0f}", f_mono_b, fade(GRN, a), cx=(x0 + x1) / 2)
+    names = [("tooCheap", "too cheap", BLU), ("cheap", "cheap", GRN), ("expensive", "expensive", AMB), ("tooExpensive", "too expensive", RED)]
+    for k, (key, lab, col) in enumerate(names):
+        t0 = 0.5 + k * 1.1
+        if t < t0: break
+        ch.line(d, xs, V[key], prog(t, t0, 1.0), col, 3)
+        d.text((130 + k * 190, 160), lab, font=f_mono_b, fill=fade(col, prog(t, t0)))
+    if t > 4.8:
+        a2 = prog(t, 4.8, 0.4); P = V["points"]; x = ch.X((P["opp"] + P["ipp"]) / 2)
+        d.line([x, ch.Y(100), x, ch.y1], fill=fade(STRONG, a2), width=2)
+        d.text((x + 8, ch.Y(62)), f"OPP ${P['opp']:.0f} · IPP ${P['ipp']:.0f}", font=f_mono_b, fill=fade(STRONG, a2))
+    caption(d, t, 7.4, "From 60 answers: the four price points. Then --wtp-file ... --survey feeds the same answers to the simulator.", MUTED, y=640)
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

@@ -2,7 +2,7 @@
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
 const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, computeEconomics, summarizeWtp, createRng, shuffle } = require('../src/simulation');
-const { parseWtpCsv } = require('../src/data');
+const { parseWtpCsv, parseGaborGranger, parseVanWestendorp } = require('../src/data');
 
 const avgPmf = (price, runs = 300) => {
   let s = 0;
@@ -613,6 +613,78 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(fails('sweep', '4', '18', '--wtp-grid', ';').includes('at least one MIN,MAX pair'));
   assert.ok(fails('sweep', '4', '18', '--wtp-grid', '0,10', '--distribution', 'lognormal').includes('lognormal needs min > 0'));
   fs3.rmSync(dir3, { recursive: true, force: true });
+}
+
+// ---- Pricing surveys: Gabor-Granger and Van Westendorp ----
+{
+  const fs4 = require('fs'), os4 = require('os'), path4 = require('path');
+  // Gabor-Granger, wide layout: WTP = highest price accepted
+  const gg = parseGaborGranger('id,$20,30,40,50\na,1,1,1,0\nb,1,1,0,0\nc,0,0,0,0\nd,1,0,1,0\ne,yes,yes,yes,yes\n');
+  assert.deepStrictEqual(gg.values, [40, 30, 10, 40, 50], 'highest yes; all-no counts at half the lowest price');
+  assert.strictEqual(gg.n, 5); assert.strictEqual(gg.inconsistent, 1); assert.strictEqual(gg.layout, 'wide');
+  assert.deepStrictEqual(gg.levels, [20, 30, 40, 50]);
+  assert.deepStrictEqual(gg.demand.map(d => d.share), [0.8, 0.8, 0.6, 0.2]);
+  // Same answers in the long layout give the same WTP
+  const lg = parseGaborGranger('respondent,price,answer\n1,20,yes\n1,30,no\n2,20,yes\n2,30,yes\n');
+  assert.deepStrictEqual(lg.values, [20, 30]); assert.strictEqual(lg.layout, 'long');
+  assert.strictEqual(parseGaborGranger('id;20;30\na;1;0\nb;1;1\n').n, 2, 'semicolon delimiter');
+  assert.strictEqual(parseGaborGranger('id,20,30\na,1,0\nb,maybe,1\nc,,\n').skipped, 2, 'unknown answers and empty rows are skipped');
+  for (const bad of ['', '20,30\n', 'id,20\na,1\n', 'respondent,price\n1,20\n', 'id,20,30\n']) {
+    assert.throws(() => parseGaborGranger(bad), Error, `should reject ${JSON.stringify(bad)}`);
+  }
+
+  // Van Westendorp: points, order, scale invariance
+  const vwText = fs4.readFileSync(path4.join(__dirname, '..', 'examples', 'van-westendorp.csv'), 'utf8');
+  const vw = parseVanWestendorp(vwText);
+  const P = vw.points;
+  assert.ok(P.pmc <= P.opp && P.opp <= P.pme && P.pmc <= P.ipp && P.ipp <= P.pme, `points in order: ${JSON.stringify(P)}`);
+  assert.deepStrictEqual(vw.range, { min: P.pmc, max: P.pme });
+  const rows = vwText.split('\n').filter(l => l && !l.startsWith('#'));
+  const scaled = [rows[0]].concat(rows.slice(1).map(l => l.split(',').map(x => Number(x) * 3).join(','))).join('\n');
+  const vw3 = parseVanWestendorp(scaled);
+  for (const k of ['pmc', 'opp', 'ipp', 'pme']) assert.ok(Math.abs(vw3.points[k] - 3 * P[k]) < 0.05, `${k} scales with the prices`);
+  assert.deepStrictEqual(vw3.values, vw.values.map(v => v * 3));
+  // Names are flexible; out-of-order respondents are excluded and counted
+  const vwOdd = parseVanWestendorp('Too_Cheap;Bargain;Expensive;Too-Expensive\n10;20;40;60\n50;20;40;60\n12;x;40;60\n8;18;38;55\n');
+  assert.strictEqual(vwOdd.n, 2); assert.strictEqual(vwOdd.inconsistent, 1); assert.strictEqual(vwOdd.skipped, 1);
+  assert.deepStrictEqual(vwOdd.values, [50, 46.5]);
+  assert.throws(() => parseVanWestendorp('a,b,c,d\n1,2,3,4\n'), /Missing column/);
+  assert.throws(() => parseVanWestendorp('too cheap,cheap,expensive,too expensive\n9,5,3,1\n'), /sensible order/);
+
+  // The point of the import: the simulator reproduces the survey's demand at the tested prices
+  const ggFile = fs4.readFileSync(path4.join(__dirname, '..', 'examples', 'gabor-granger.csv'), 'utf8');
+  const ggEx = parseGaborGranger(ggFile);
+  for (const { price, share } of ggEx.demand) {
+    const sim = runAbsSimulation({ price, numAgents: 20000, seed: 4, wtpSamples: ggEx.values }).buyCount / 20000;
+    assert.ok(Math.abs(sim - share) < 0.02, `simulated demand at $${price} (${sim}) matches the survey (${share})`);
+  }
+
+  // CLI
+  const dir4 = fs4.mkdtempSync(path4.join(os4.tmpdir(), 'abs-survey-'));
+  const GGF = path4.join(__dirname, '..', 'examples', 'gabor-granger.csv'), VWF = path4.join(__dirname, '..', 'examples', 'van-westendorp.csv');
+  const vt = cli('survey', 'van-westendorp', VWF);
+  assert.ok(vt.includes('Van Westendorp survey · 60 respondents') && vt.includes('Optimal price point (OPP)') && vt.includes('Range of acceptable prices'), vt);
+  const gt = cli('survey', 'gg', GGF, '--cost', '10');
+  assert.ok(gt.includes('Gabor-Granger survey · 60 respondents') && gt.includes('max profit'), gt);
+  assert.strictEqual(JSON.parse(cli('survey', 'vw', VWF, '--format', 'json')).points.opp, P.opp);
+  assert.ok(!('values' in JSON.parse(cli('survey', 'vw', VWF, '--format', 'json'))), 'json leaves out the raw values');
+  assert.ok(cli('survey', 'gabor-granger', GGF, '--format', 'csv').startsWith('price,would_buy,revenue,best'));
+  assert.ok(cli('survey', 'vw', VWF, '--format', 'csv').startsWith('respondents,pmc,opp,ipp,pme'));
+  const sweepVw = cli('sweep', '20', '70', '--step', '10', '--runs', '20', '--wtp-file', VWF, '--survey', 'van-westendorp', '--cost', '10');
+  assert.ok(sweepVw.includes('Van Westendorp survey') && sweepVw.includes('max profit'), sweepVw);
+  assert.ok(cli('40', '--wtp-file', GGF, '--survey', 'gabor-granger', '--seed', '1').includes('Gabor-Granger survey'));
+  const scfg = path4.join(dir4, 'survey.json');
+  fs4.writeFileSync(scfg, JSON.stringify({ wtpFile: GGF, survey: 'gabor-granger', price: 40, agents: 200 }));
+  assert.ok(cli('--config', scfg, '--seed', '1').includes('Gabor-Granger survey'), 'survey in the config');
+  const failsS = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(failsS('survey', 'nope', GGF).includes('must be gabor-granger or van-westendorp'));
+  assert.ok(failsS('survey', 'vw').includes('needs a type and a file'));
+  assert.ok(failsS('survey', 'vw', GGF).includes('Missing column'));
+  assert.ok(failsS('survey', 'gg', VWF).includes('at least two columns named after a price'));
+  assert.ok(failsS('40', '--survey', 'vw').includes('require --wtp-file'));
+  assert.ok(failsS('40', '--wtp-file', GGF, '--survey', 'gg', '--wtp-col', '2').includes('--wtp-col does not apply'));
+  assert.ok(failsS('40', '--wtp-file', GGF, '--survey', 'bogus').includes('--survey must be'));
+  fs4.rmSync(dir4, { recursive: true, force: true });
 }
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
