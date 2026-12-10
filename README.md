@@ -36,6 +36,7 @@ node src/cli.js 49 --features "Feature A,Feature B"  # tus features
 node src/cli.js 150 --wtp 100,300                    # tu cliente paga entre $100 y $300
 node src/cli.js 49 --cost 20                         # con tu costo unitario: ganancia esperada
 node src/cli.js 49 --seed 42                         # resultado reproducible
+node src/cli.js sweep 20 100 --cost 20               # curva de precios y precio óptimo
 ```
 
 (Con `npm link` puedes usar `abs 49` directamente.)
@@ -72,6 +73,11 @@ quickValidate(150, 15, { wtpRange: [100, 300] });
 
 // Con tu costo unitario: añade expectedProfit (ganancia por cliente potencial)
 quickValidate(49, 15, {}, { unitCost: 20, seed: 8 }).expectedProfit; // 18.37
+
+// Barrido de precios: curva promedio y precio óptimo por ingreso y por ganancia
+const { sweepPrices } = require('./src/simulation');
+const { points, best, plateau } = sweepPrices({ minPrice: 20, maxPrice: 100, step: 10, unitCost: 20 });
+best.profit.price; // 50
 
 // Control total: tamaño de muestra y cliente ideal (ICP)
 runAbsSimulation({
@@ -156,6 +162,40 @@ Maximizar el ingreso y maximizar la ganancia dan **precios distintos**: cuanto m
 
 Con un costo de $20, vender a $15 pierde $5 por venta aunque compre el 100%: el CLI lo avisa. Estos óptimos dependen del rango de WTP que supongas (para este rango uniforme equivalen a ≈ `(WTP máximo + costo) / 2`), así que úsalos para comparar escenarios, no como un precio garantizado.
 
+### Barrido de precios: `abs sweep`
+
+En vez de probar precios uno a uno, barre un rango, promedia varias corridas por precio y marca el óptimo:
+
+```bash
+node src/cli.js sweep 20 100 --step 10 --cost 20
+```
+
+```
+Barrido de precios $20–$100 · 9 precios · 100 corridas × 30 agentes · WTP $30–$80 · costo $20.00
+
+  Precio     PMF   Ingreso  Ganancia  Barra: ganancia
+     $20  100.0%    $20.00     $0.00
+     $30  100.0%    $30.00    $10.00  ██████████████
+     $40   80.2%    $32.07    $16.03  ██████████████████████   ◀ ingreso máx
+     $50   58.9%    $29.45    $17.67  ████████████████████████ ◀ ganancia máx
+     $60   39.2%    $23.54    $15.69  █████████████████████
+     $70   19.2%    $13.44     $9.60  █████████████
+     $80    0.0%     $0.00     $0.00
+     $90    0.0%     $0.00     $0.00
+    $100    0.0%     $0.00     $0.00
+
+Precio que maximiza el ingreso:  $40  ($32.07 por cliente potencial)
+Precio que maximiza la ganancia: $50  ($17.67 por cliente potencial)
+Zona casi óptima (≥98% del máximo de ganancia): $50–$50
+(Semilla base 1: el barrido es reproducible)
+```
+
+- Cada precio se simula con **las mismas semillas** (100 corridas por defecto, `--runs`), así la curva es suave y comparable, y el resultado es reproducible (`--seed` cambia la semilla base).
+- Acepta `--wtp`, `--features`, `--cost` y `--step` (por defecto el rango dividido en 20 pasos; máximo 500 precios).
+- Sin `--cost` optimiza el ingreso; con `--cost`, la ganancia (y muestra también el precio que maximiza el ingreso para que veas la diferencia).
+- Avisa si el óptimo cae en un **extremo** del rango (amplíalo) o si **ningún precio** deja ganancia positiva.
+- En código: `sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, wtpRange, featuresOffered, persona })` devuelve `{ points, best, plateau }`.
+
 ### Efecto de las features
 
 PMF promedio a **$49** (WTP $30–$80, 300 corridas) según las features que ofreces, con cobertura mínima del 50%:
@@ -193,7 +233,7 @@ node test-heterogeneous.js          # tipos de usuario heterogéneos (script ind
 npm test
 ```
 
-Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) que el rango de WTP se respete y se valide, que `no-buy` crezca con el precio, que el `qualityScore` quede siempre entre 0 y 100 que el mezclado de features sea uniforme, que ingreso y ganancia esperados cuadren, que el precio óptimo suba con el costo y que las entradas inválidas (`price`, `numAgents`, `tolerance`, `unitCost`) se rechacen.
+Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) que el rango de WTP se respete y se valide, que `no-buy` crezca con el precio, que el `qualityScore` quede siempre entre 0 y 100 que el mezclado de features sea uniforme, que ingreso y ganancia esperados cuadren, que el precio óptimo suba con el costo, que el barrido sea reproducible y su curva de PMF nunca suba con el precio, y que las entradas inválidas (`price`, `numAgents`, `tolerance`, `unitCost`) se rechacen.
 
 ## Licencia y conducta
 

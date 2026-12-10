@@ -292,4 +292,71 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
   });
 }
 
-module.exports = { runAbsSimulation, quickValidate, UserAgent, createRng, shuffle };
+/** Cantidad de decimales de un número (soporta notación científica), máx. 12. */
+function decimalPlaces(x) {
+  const [mantissa, exp = '0'] = String(x).toLowerCase().split('e');
+  const frac = (mantissa.split('.')[1] || '').length;
+  return Math.min(12, Math.max(0, frac - Number(exp)));
+}
+
+/**
+ * Barrido de precios: repite la simulación en cada precio del rango y promedia los resultados.
+ * Usa las mismas semillas en todos los precios (números aleatorios comunes), así la curva es
+ * suave y comparable, y el resultado es reproducible.
+ *
+ * @param {object} options
+ * @param {number} options.minPrice - Precio inicial (> 0)
+ * @param {number} options.maxPrice - Precio final (> minPrice)
+ * @param {number} [options.step] - Paso entre precios (por defecto, el rango dividido en 20)
+ * @param {number} [options.runs=100] - Corridas por precio (entero >= 1)
+ * @param {number} [options.seed=1] - Semilla base; la corrida r usa `seed + r`
+ * @param {number} [options.numAgents=30] - Agentes por corrida
+ * @param {number} [options.unitCost] - Costo unitario: añade ganancia y precio óptimo por ganancia
+ * Acepta además: tolerance, featuresOffered, minFeatureCoverage, wtpRange, persona.
+ * @returns {{points: object[], best: {revenue: object, profit?: object}, plateau: object, runs: number}}
+ */
+function sweepPrices(options = {}) {
+  const { minPrice, maxPrice, runs = 100, seed = 1, numAgents = 30, unitCost, ...rest } = options;
+  if (!Number.isFinite(minPrice) || minPrice <= 0) throw new RangeError(`minPrice inválido: ${minPrice}. Debe ser un número mayor que 0`);
+  if (!Number.isFinite(maxPrice) || maxPrice <= minPrice) throw new RangeError(`maxPrice inválido: ${maxPrice}. Debe ser mayor que minPrice (${minPrice})`);
+  const step = options.step === undefined ? (maxPrice - minPrice) / 20 : options.step;
+  if (!Number.isFinite(step) || step <= 0) throw new RangeError(`step inválido: ${step}. Debe ser un número mayor que 0`);
+  if (!Number.isInteger(runs) || runs < 1) throw new RangeError(`runs inválido: ${runs}. Debe ser un entero >= 1`);
+  if (!Number.isInteger(seed)) throw new RangeError(`seed inválido: ${seed}. Debe ser un entero`);
+  const count = Math.floor((maxPrice - minPrice) / step + 1e-9) + 1;
+  if (count > 500) throw new RangeError(`Demasiados precios (${count}). Aumenta step o reduce el rango (máximo 500)`);
+
+  const round2 = x => Math.round(x * 100) / 100;
+  // Cifras significativas (no decimales fijos): los precios o ingresos sub-centavo no se anulan
+  const sig = x => Number(x.toPrecision(8));
+  const { step: _ignored, ...simConfig } = rest;
+  // Los precios conservan la precisión de las entradas (sin redondear a centavos)
+  const priceDecimals = Math.max(decimalPlaces(minPrice), decimalPlaces(step));
+  const points = [];
+  for (let i = 0; i < count; i++) {
+    const price = Number((minPrice + i * step).toFixed(priceDecimals));
+    let buys = 0;
+    for (let r = 0; r < runs; r++) {
+      buys += runAbsSimulation({ ...simConfig, price, numAgents, seed: seed + r }).buyCount;
+    }
+    const buyRate = buys / (runs * numAgents); // fracción de agentes que compran, promedio de las corridas
+    const point = { price, pmfScore: round2(buyRate * 100), expectedRevenue: sig(price * buyRate) };
+    if (unitCost !== undefined) point.expectedProfit = sig((price - unitCost) * buyRate);
+    points.push(point);
+  }
+
+  const argmax = key => points.reduce((b, p) => (p[key] > b[key] ? p : b), points[0]);
+  const best = { revenue: argmax('expectedRevenue') };
+  if (unitCost !== undefined) best.profit = argmax('expectedProfit');
+
+  // Zona casi óptima: precios con >= 98% del valor máximo de la métrica objetivo
+  // (ganancia si hay costo; si no, ingreso). Solo tiene sentido si el máximo es positivo.
+  const metric = unitCost !== undefined ? 'expectedProfit' : 'expectedRevenue';
+  const top = best[unitCost !== undefined ? 'profit' : 'revenue'][metric];
+  const near = top > 0 ? points.filter(p => p[metric] >= top * 0.98) : [];
+  const plateau = { metric, min: near.length ? near[0].price : null, max: near.length ? near[near.length - 1].price : null };
+
+  return { points, best, plateau, runs };
+}
+
+module.exports = { runAbsSimulation, quickValidate, sweepPrices, UserAgent, createRng, shuffle };
