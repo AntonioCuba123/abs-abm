@@ -45,7 +45,7 @@ Salida típica (sin `--seed` varía en cada corrida; es estocástico):
 Precio: $49
 PMF Score: 56.67%
 Buy: 17 de 30 agentes (maybe: 13, no-buy: 0)
-Quality Score: 91.2%
+Quality Score: 93.3%
 (Resultado estocástico: varía entre corridas; usa --seed N para fijarlo)
 ```
 
@@ -81,7 +81,7 @@ runAbsSimulation({
 });
 ```
 
-> Si no indicas features, `quickValidate` usa `['Core Feature', 'Basic Analytics']`. Los agentes necesitan features llamadas `Feature A` … `Feature E` (o las de `persona.featuresNeeded`), así que usa esos nombres para que coincidan. **Limitación conocida:** hoy las features afectan al `qualityScore` y a las desviaciones, pero **no al `pmfScore`**: ningún agente deja de comprar por features faltantes (su tolerancia es siempre mayor que la desviación posible).
+> **Features:** si no indicas `featuresOffered`, solo se evalúa el precio. Si las indicas, cuentan: un agente solo compra si, además de poder pagar, tu producto **cubre al menos el 50%** de las features que necesita (`minFeatureCoverage`, entre 0 y 1). Los agentes necesitan features llamadas `Feature A` … `Feature E` (o las de `persona.featuresNeeded`), así que usa esos nombres para que coincidan. `featuresOffered: []` significa que no ofreces ninguna (PMF 0).
 
 ### Resultados reproducibles
 
@@ -95,8 +95,9 @@ Cada agente tiene un WTP, una lista de features que necesita y una tolerancia. C
 
 - **Precio**: el agente puede pagarlo si `precio ≤ WTP`. Un precio por debajo de su WTP nunca desalienta la compra. El **sobreprecio** es `max(0, precio − WTP)`.
 - **Desviación de precio** (solo métrica de ajuste, para `qualityScore`) = `|WTP − precio|`
-- **Desviación de features** = features que faltan + 0.5 × features ofrecidas que no necesita
-- **Decisión**: `buy` si puede pagar el precio y la desviación de features está dentro de su tolerancia; `maybe` si el sobreprecio o la desviación de features están dentro de 2× tolerancia; `no-buy` en otro caso (en la práctica `no-buy` casi no ocurre, ver limitaciones).
+- **Cobertura de features** = fracción de las features que el agente necesita y que tú ofreces (0–1)
+- **Desviación de features** (solo métrica de ajuste, para `qualityScore`) = features que faltan + 0.5 × features ofrecidas que no necesita
+- **Decisión**: `buy` si puede pagar el precio y la cobertura de features es ≥ `minFeatureCoverage` (0.5 por defecto; sin `featuresOffered` no se evalúa); `maybe` si el sobreprecio o la desviación de features están dentro de 2× tolerancia; `no-buy` en otro caso (en la práctica `no-buy` casi no ocurre, ver limitaciones).
 
 ## Qué devuelve
 
@@ -132,12 +133,23 @@ Con los valores por defecto (`quickValidate`, WTP $30–$80, tolerancia 15), el 
 
 Con estos valores por defecto el ingreso esperado por agente es máximo alrededor de **$40** (≈ $32), aunque a $30 todos compran. Es un efecto del modelo (WTP uniforme de $30 a $80), no una predicción de mercado.
 
+### Efecto de las features
+
+PMF promedio a **$49** (WTP $30–$80, 300 corridas) según las features que ofreces, con cobertura mínima del 50%:
+
+| Features ofrecidas | PMF promedio |
+|---|---|
+| Solo A | ~10% |
+| A, B | ~41% |
+| A, B, C | ~56% |
+| A–D | ~62% |
+| A–E, o no declarar features | ~62% (techo: solo precio) |
+
 Como el resultado es aleatorio, **ejecuta varias veces**, usa `--seed` o sube `numAgents` antes de sacar conclusiones. Estos números dependen del rango de WTP por defecto ($30–$80): si vendes algo más caro o más barato, ajústalo con `--wtp MIN,MAX` (CLI) o `persona.wtpRange` / `wtpRange` (código). Un rango inválido (`min >= max`, negativo) lanza `RangeError`.
 
 ### Limitaciones conocidas
 
-- **Features sin efecto en el PMF** (ver arriba).
-- **`no-buy` casi nunca ocurre**: la regla `maybe` se cumple si el sobreprecio *o* las features están en 2× tolerancia, y las features casi siempre lo están.
+- **`no-buy` casi nunca ocurre**: la regla `maybe` se cumple si el sobreprecio *o* la desviación de features están en 2× tolerancia, y esta última casi siempre lo está.
 - **`qualityScore` no está acotado** (puede ser negativo con precios muy alejados del WTP) porque suma dólares con conteos de features.
 - El mezclado de features de los agentes no es uniforme (la `Feature E` sale menos que la `A`).
 
@@ -157,7 +169,7 @@ node test-heterogeneous.js          # tipos de usuario heterogéneos (script ind
 npm test
 ```
 
-Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten la desviación y que el rango de WTP se respete y se valide.
+Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) y que el rango de WTP se respete y se valide.
 
 ## Licencia y conducta
 

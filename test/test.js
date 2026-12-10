@@ -42,10 +42,28 @@ assert.strictEqual(r1(), r2());
 const distinct = new Set([1, 2, 3, 4, 5].map(sd => quickValidate(49, 15, {}, { seed: sd }).pmfScore));
 assert.ok(distinct.size > 1, 'semillas distintas deberían variar el resultado');
 
-// Features: ofrecer las que los agentes necesitan reduce la desviación de features
-const dflt = quickValidate(49, 15, {}, { seed: 11 });
-const fit = quickValidate(49, 15, {}, { seed: 11, featuresOffered: ['Feature A', 'Feature B'] });
-assert.ok(fit.avgFeaturesDeviation < dflt.avgFeaturesDeviation, 'las features propias deben afectar el resultado');
+// Features: ahora SÍ afectan al PMF
+const ALL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
+const pmfWith = (featuresOffered, extra = {}, seed = 11) =>
+  runAbsSimulation({ price: 49, numAgents: 100, seed, featuresOffered, ...extra }).pmfScore;
+
+// Sin declarar features => solo precio (idéntico a ofrecer todo el catálogo)
+assert.strictEqual(pmfWith(undefined), pmfWith(ALL), 'sin features declaradas = solo precio');
+// Ninguna feature útil => nadie compra, aunque el precio sea bajo
+assert.strictEqual(runAbsSimulation({ price: 5, numAgents: 50, seed: 3, featuresOffered: ['X', 'Y'] }).pmfScore, 0);
+assert.strictEqual(runAbsSimulation({ price: 5, numAgents: 50, seed: 3, featuresOffered: [] }).pmfScore, 0);
+// Más features cubiertas nunca baja el PMF (misma semilla => mismos agentes)
+const growing = [1, 2, 3, 4, 5].map(n => pmfWith(ALL.slice(0, n)));
+for (let i = 1; i < growing.length; i++) {
+  assert.ok(growing[i] >= growing[i - 1], `más features no debería bajar el PMF: ${growing.join(' -> ')}`);
+}
+assert.ok(growing[0] < growing[4], 'ofrecer 1 feature debe vender menos que ofrecer las 5');
+// Exigir más cobertura nunca sube el PMF
+const cov = [0, 0.5, 1].map(c => pmfWith(['Feature A', 'Feature B'], { minFeatureCoverage: c }));
+assert.ok(cov[0] >= cov[1] && cov[1] >= cov[2], `más cobertura exigida no debería subir el PMF: ${cov.join(' -> ')}`);
+assert.strictEqual(cov[0], pmfWith(undefined), 'cobertura mínima 0 = ignorar features');
+assert.throws(() => runAbsSimulation({ price: 49, minFeatureCoverage: 1.5 }), RangeError);
+assert.throws(() => runAbsSimulation({ price: 49, featuresOffered: 'Feature A' }), TypeError);
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
