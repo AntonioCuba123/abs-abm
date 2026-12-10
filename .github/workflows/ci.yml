@@ -30,4 +30,6 @@ jobs:
           node src/cli.js 49 --seed 8 | grep -q "PMF Score:"
           test "$(node src/cli.js 49 --seed 8)" = "$(node src/cli.js 49 --seed 8)"
           node src/cli.js 150 --wtp 100,300 --features "Feature A,Feature B" --seed 3 > /dev/null
+          node src/cli.js 49 --cost 20 --seed 8 | grep -q "Ganancia esperada"
+          ! node src/cli.js 49 --cost -1 2> /dev/null
           ! node src/cli.js --bogus 2> /dev/null

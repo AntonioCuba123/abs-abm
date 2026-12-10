@@ -101,6 +101,32 @@ for (const f of ALL) {
 }
 assert.deepStrictEqual([...shuffle(ALL, createRng(1))].sort(), [...ALL].sort(), 'shuffle conserva los elementos');
 
+// Economía: ingreso y ganancia esperados por cliente potencial
+const eco = runAbsSimulation({ price: 49, numAgents: 40, seed: 5, unitCost: 20 });
+assert.strictEqual(eco.expectedRevenue, Math.round(49 * eco.buyCount / 40 * 100) / 100);
+assert.strictEqual(eco.expectedProfit, Math.round((49 - 20) * eco.buyCount / 40 * 100) / 100);
+assert.ok(!('expectedProfit' in runAbsSimulation({ price: 49, seed: 5 })), 'sin unitCost no hay expectedProfit');
+assert.strictEqual(runAbsSimulation({ price: 15, unitCost: 20, seed: 5 }).expectedProfit, -5, 'vender bajo el costo pierde dinero');
+// El precio que maximiza la ganancia sube con el costo (WTP uniforme: ~(80 + costo) / 2)
+const bestPrice = (cost) => {
+  let best = { price: 0, value: -Infinity };
+  for (let price = 30; price <= 80; price += 2) {
+    let v = 0;
+    for (let i = 0; i < 100; i++) v += quickValidate(price, 15, {}, { seed: i, unitCost: cost }).expectedProfit;
+    if (v > best.value) best = { price, value: v };
+  }
+  return best.price;
+};
+const opt0 = bestPrice(0), opt20 = bestPrice(20), opt30 = bestPrice(30);
+assert.ok(opt20 >= opt0 + 6, `el precio óptimo debería subir con el costo: ${opt0} -> ${opt20}`);
+assert.ok(opt30 >= opt20, `y no bajar al subir más el costo: ${opt20} -> ${opt30}`);
+
+// Validación de entradas
+for (const bad of [{ price: -1 }, { price: 0 }, { price: NaN }, { numAgents: 0 }, { numAgents: 2.5 }, { numAgents: -3 },
+                   { tolerance: -1 }, { unitCost: -1 }, { unitCost: NaN }]) {
+  assert.throws(() => runAbsSimulation(bad), RangeError, `debería rechazar ${JSON.stringify(bad)}`);
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

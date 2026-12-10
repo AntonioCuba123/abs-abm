@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0
+
+### Nuevo
+- **Economía**: el resultado incluye `expectedRevenue` (por cliente potencial). Con `unitCost` (API) o `--cost` (CLI) añade `expectedProfit`, y el CLI avisa si el precio es menor que el costo.
+- Documentado cómo el precio óptimo sube con el costo (tabla en el README).
+
+### Cambios
+- **Validación de entradas**: `price`, `numAgents` y `tolerance` deben ser números > 0 (`numAgents` entero) y `unitCost` >= 0; si no, `RangeError`. Antes, valores como `numAgents: 0` o `price: 0` se sustituían en silencio por el valor por defecto.
+- Documentación de `featuresOffered: []` aclarada (PMF 0 solo con cobertura mínima > 0).
+
 ## 2.0.0
 
 Cambios que **modifican los resultados** respecto a 1.x.
