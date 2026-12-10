@@ -8,6 +8,9 @@
 - Sweep table gains `BE units`, `Net profit` and `P(BE)` columns; CSV/JSON include the new fields.
 - `computeEconomics()` exported. Money in the CLI now uses thousands separators.
 
+### Changed
+- **README is now a narrative**: the problem, the agents and a real run, each with a GIF (`docs/story-*.gif`). The agents GIF uses counts from a real engine run (60 agents, seed 7); the terminal GIF is the real CLI output. The old `abs-abm.gif` / `abs-abm.mp4` demo (Spanish CLI output) was removed.
+
 ## 2.5.0
 
 ### New

@@ -1,16 +1,43 @@
-# abs-abm: Simulate how your market reacts to a price
+# abs-abm: Rehearse your price before you launch
 
 [![CI](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml)
 
-Agent-based model (ABM) to **explore prices and features** before you decide: for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service). It estimates the **PMF Score** (the share of your potential customers who buy), the expected **revenue** and **profit**, and looks for the **optimal price**. No dependencies, just Node.js.
+![You are about to launch: $19 leaves money on the table, $99 means nobody buys, $49 is a gut feeling. What if you could rehearse the market first?](docs/story-1-problem.gif)
 
-> ⚠️ **This is a tool for exploring scenarios, not a market study.** Customers are synthetic and their willingness to pay (WTP) is **your assumption**, not measured data: $30–$80 by default. If you know your market, adjust the range (`--wtp`); if not, treat the results as hypotheses to check with real customers. See [For your business](#for-your-business-use-cases).
+## The problem
 
-## Demo
+Price is the cheapest thing to change in theory and one of the most expensive to get wrong in practice. Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product. Most of the time the number comes from a gut feeling, because the alternatives are slow: surveys take weeks, and A/B tests need customers you do not have yet.
 
-![abs-abm demo: command, price sweep (revenue vs profit) and effect of features](abs-abm.gif)
+**abs-abm** lets you rehearse the market first. It is for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service). No dependencies, just Node.js.
 
-▶ [Watch the full video (39 s)](abs-abm.mp4) — the demo shows an earlier Spanish-language version of the CLI output.
+![60 synthetic customers turn green, amber or red as the price moves, while the revenue curve draws itself](docs/story-2-agents.gif)
+
+## Meet the agents
+
+The simulation creates **synthetic customers**. Each one has a **willingness to pay (WTP)**, a few **features they need** and a **tolerance** for paying a little more than they would like. When you propose a price (and, optionally, features), every agent decides:
+
+- 🟢 **Buy**: your price is at or below their WTP, and you cover enough of the features they need.
+- 🟡 **Maybe**: slightly over their budget, or missing some features, but close.
+- 🔴 **No-buy**: too expensive, or too many features missing.
+
+The share of agents who buy is the **PMF Score**. Multiply by the price and you get **revenue**; subtract your costs and you get **profit**. Move the price and watch the market react: that is the animation above (60 agents, one real run of the engine, dots ordered by WTP). A single group of 60 is noisy, which is why the tool averages many groups and shows you the spread (P10/P50/P90).
+
+![Terminal running abs sweep with a unit cost, a fixed cost and a market size: a table of prices with buyers, profit, break-even units and the probability of recovering the investment](docs/story-3-run.gif)
+
+## What you get today
+
+The recording above is the real output of one command. From the terminal or as a library you can:
+
+- **Sweep prices** and find the best one for **revenue** and for **profit** (they are usually different): [`abs sweep`](#price-sweep-abs-sweep).
+- **Include your economics**: unit cost, fixed cost, market size, with **break-even units** and the **probability of recovering the investment**: [fixed costs](#fixed-costs-and-break-even---fixed-cost---market-size).
+- **See the spread**, not just an average: P10 / P50 / P90 across simulated groups of customers: [spread](#spread-p10--p50--p90---runs).
+- **Calibrate with your own survey answers** instead of an assumed range: [`--wtp-file`](#calibrate-with-your-real-data---wtp-file).
+- **Test which features matter**: [effect of features](#effect-of-features).
+- **Pipe the results** as `json` or `csv`, and get reproducible runs with `--seed`.
+
+> ⚠️ **This is a tool for exploring scenarios, not a market study.** Customers are synthetic and their willingness to pay is **your assumption** (or your survey), not measured behavior: $30–$80 by default. If you know your market, adjust the range (`--wtp`); if not, treat the results as hypotheses to check with real customers. See [For your business](#for-your-business-use-cases).
+
+**Jump to:** [Installation](#installation) · [Quick start](#quick-start) · [Use cases](#for-your-business-use-cases) · [How it works](#how-it-works) · [Reference](#what-it-returns)
 
 ---
 
