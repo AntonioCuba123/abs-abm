@@ -4,10 +4,11 @@
 //   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
 const path = require('path');
-const { quickValidate, runMonteCarlo, sweepPrices, summarizeWtp } = require('./simulation');
+const { quickValidate, runMonteCarlo, sweepPrices, checkObserved, summarizeWtp } = require('./simulation');
 const { parseWtpCsv } = require('./data');
 
 const USAGE = `Usage:
+  abs check <price> --buyers N --total M     does the simulation agree with what really happened?
   abs <price> [tolerance] [options]               Evaluate one price
   abs sweep <min> <max> [--step N] [--runs N]     Sweep a price range and mark the optimum
 
@@ -18,6 +19,7 @@ Options:
   --wtp-col NAME|N                   which CSV column holds the WTP (name or 1-based index)
   --smooth                           smooth the observed WTP distribution (helps with small samples)
   --distribution uniform|lognormal|segmented   shape of the WTP distribution (default: uniform)
+  --buyers N --total M   (check) real result at <price>: N bought out of M who were offered it
   --config FILE.json                 read options (and market segments) from a JSON file; flags override it
   --cost N                           unit cost: shows expected profit
   --fixed-cost N                     fixed launch/operating cost: adds break-even units
@@ -61,7 +63,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--buyers', '--total']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -92,7 +94,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k.startsWith('_') || k === 'price' || k === 'tolerance' || k === 'sweep') continue; // keys starting with _ are notes
@@ -194,9 +196,69 @@ const breakEvenLine = (units, margin) => units === null
 const band = (b, f) => `P10 ${f(b.p10)} · P50 ${f(b.p50)} · P90 ${f(b.p90)}`;
 const pct = x => x.toFixed(1) + '%';
 
+// ---- Observed-vs-simulated output (check) ------------------------------------------------
+function printCheck(c) {
+  const { simulated: sim, observed: obs, calibration: cal } = c;
+  const { rates, ...simOut } = sim;
+  const notes = [];
+  if (obs.total < 30) notes.push('⚠ With fewer than 30 people the observed rate is very uncertain: treat the verdict as a hint.');
+  if (format === 'json') {
+    console.log(JSON.stringify({ ...c, simulated: simOut, wtp: wtpInfo, notes }, null, 2));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  if (format === 'csv') {
+    const cols = ['price', 'buyers', 'total', 'observed_rate', 'observed_ci_lo', 'observed_ci_hi', 'sim_mean', 'sim_p10', 'sim_p50', 'sim_p90', 'percentile', 'p_value', 'verdict', 'direction', 'wtp_scale', 'wtp_scale_lo', 'wtp_scale_hi'];
+    console.log(cols.join(','));
+    console.log([c.price, obs.buyers, obs.total, obs.rate, obs.ci.lo, obs.ci.hi, sim.mean, sim.p10, sim.p50, sim.p90, c.percentile, c.pValue, c.verdict, c.direction ?? '', cal.scale ?? '', cal.scaleRange.lo, cal.scaleRange.hi].map(csvCell).join(','));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  const P = x => pct(x * 100);
+  console.log(`Check at $${c.price}: ${obs.buyers} of ${obs.total} bought (${P(obs.rate)}, 95% interval ${P(obs.ci.lo)}–${P(obs.ci.hi)})`);
+  console.log(`Simulated: ${P(sim.mean)} on average; ${sim.runs} cohorts of ${sim.numAgents} people range ${P(sim.p10)}–${P(sim.p90)} (P10–P90) · ${wtpLabel()}`);
+  console.log('');
+  if (c.verdict === 'consistent') {
+    console.log(`✔ Consistent: your real conversion falls inside what the simulation produces (percentile ${c.percentile}).`);
+    console.log('  This does not prove the model is right, only that your WTP assumption does not contradict what you saw.');
+  } else {
+    const word = c.direction === 'lower' ? 'below' : 'above';
+    console.log(`${c.verdict === 'mismatch' ? '✘ Mismatch' : '≈ Borderline'}: your real conversion is ${word} almost every simulated cohort (percentile ${c.percentile}, p ${c.pValue < 0.01 ? '< 0.01' : '= ' + c.pValue.toFixed(2)}).`);
+    if (cal.bound) {
+      console.log(`  No WTP scale reproduces ${P(obs.rate)}: at ${obs.rate === 0 ? '0%' : '100%'} the data only gives a ${cal.bound === 'lower' ? 'ceiling' : 'floor'} (the interval edge needs ${cal.scaleRange.lo.toFixed(2)}–${cal.scaleRange.hi.toFixed(2)}× your WTP).`);
+    } else {
+      console.log(`  To reproduce it, the willingness to pay would have to be about ${cal.scale.toFixed(2)}× your assumption (plausible ${cal.scaleRange.lo.toFixed(2)}–${cal.scaleRange.hi.toFixed(2)}×).`);
+      if (cal.wtpRange) console.log(`  For example --wtp ${cal.wtpRange[0]},${cal.wtpRange[1]} instead of ${cal.assumedWtpRange[0]},${cal.assumedWtpRange[1]}.`);
+    }
+    console.log('  It can also be the audience (not all were real prospects), trust or timing, or features.');
+  }
+  console.log('');
+  console.log('What to verify with real people: the WTP range (how much they would pay) and who actually saw the offer.');
+  notes.forEach(n => console.log(n));
+}
+
 // Everything runs inside main() and returns normally (no process.exit) so stdout is flushed
 // even when piped; process.exit() could truncate large json/csv output.
 function main() {
+  // ---- Subcommand: check (does the simulation agree with what really happened?) ----
+  if (positional[0] === 'check') {
+    if (positional.length !== 2) fail('check needs <price>, --buyers N and --total M (e.g. abs check 49 --buyers 31 --total 200)');
+    const checkPrice = num(positional[1], '<price>');
+    if (opts.buyers === undefined || opts.total === undefined) fail('check needs --buyers N (people who bought) and --total M (people who were offered the price)');
+    if (opts.agents !== undefined) fail('--agents does not apply to check: the simulated cohorts have the same size as --total');
+    const total = num(opts.total, '--total', { integer: true });
+    const buyers = num(opts.buyers, '--buyers', { integer: true, min: 0 });
+    const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : undefined;
+    let chk;
+    try {
+      chk = checkObserved({ price: checkPrice, buyers, total, runs, seed, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments });
+    } catch (e) {
+      fail(e.message);
+    }
+    printCheck(chk);
+    return;
+  }
+
   if (positional[0] === 'sweep') {
     if (positional.length !== 3) fail('sweep needs <min> and <max>');
     const minPrice = num(positional[1], '<min>');

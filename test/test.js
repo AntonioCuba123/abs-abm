@@ -1,7 +1,7 @@
 // Essentially deterministic tests: the simulation is random, so we
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, computeEconomics, summarizeWtp, createRng, shuffle } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, checkObserved, computeEconomics, summarizeWtp, createRng, shuffle } = require('../src/simulation');
 const { parseWtpCsv } = require('../src/data');
 
 const avgPmf = (price, runs = 300) => {
@@ -493,6 +493,69 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.strictEqual(cli('--config', tolCfg), cli('70', '--config', tolCfg), 'the config tolerance still applies when only the price is given on the command line');
   assert.ok(cli('70', '5', '--config', tolCfg) !== cli('70', '--config', tolCfg), 'an explicit tolerance wins over the config');
   fs2.rmSync(dir2, { recursive: true, force: true });
+}
+
+// ---- Does the simulation agree with what really happened? (check) ----
+{
+  // A real result drawn from the same assumption must be judged consistent
+  const real = runAbsSimulation({ price: 49, numAgents: 200, seed: 999 }).buyCount;
+  const ok = checkObserved({ price: 49, buyers: real, total: 200 });
+  assert.strictEqual(ok.verdict, 'consistent');
+  assert.ok(ok.percentile > 0 && ok.percentile < 100 && ok.pValue >= 0.1);
+  assert.ok(ok.calibration.scaleRange.lo <= 1 && ok.calibration.scaleRange.hi >= 1, 'the assumed WTP is inside the calibration interval');
+  assert.strictEqual(ok.simulated.numAgents, 200);
+  assert.strictEqual(ok.simulated.rates.length, ok.simulated.runs);
+  assert.deepStrictEqual(checkObserved({ price: 49, buyers: real, total: 200 }), ok, 'deterministic for a seed');
+
+  // A much lower real conversion is a mismatch toward lower WTP, and calibration recovers it
+  const low = checkObserved({ price: 49, buyers: 31, total: 200 });
+  assert.strictEqual(low.verdict, 'mismatch');
+  assert.strictEqual(low.direction, 'lower');
+  assert.ok(low.calibration.scale < 1 && low.calibration.scale > 0.5);
+  assert.ok(low.calibration.wtpRange[1] < 80 && low.calibration.wtpRange[0] < 30);
+  // Round trip: simulating with the calibrated range lands on the observed rate
+  const back = runAbsSimulation({ price: 49, numAgents: 20000, seed: 3, wtpRange: low.calibration.wtpRange }).buyCount / 20000;
+  assert.ok(Math.abs(back - 31 / 200) < 0.015, `calibrated range reproduces the rate (got ${back})`);
+  const high = checkObserved({ price: 49, buyers: 195, total: 200 });
+  assert.strictEqual(high.verdict, 'mismatch');
+  assert.strictEqual(high.direction, 'higher');
+  assert.ok(high.calibration.scale > 1);
+
+  // Extremes: no scale reproduces 0% or 100% (floor/ceiling), and nothing breaks
+  const zero = checkObserved({ price: 49, buyers: 0, total: 100 });
+  assert.strictEqual(zero.calibration.scale, null);
+  assert.strictEqual(zero.calibration.bound, 'lower');
+  assert.strictEqual(zero.observed.ci.lo, 0);
+  assert.strictEqual(checkObserved({ price: 49, buyers: 100, total: 100 }).calibration.bound, 'upper');
+
+  // Other assumptions: segments and survey samples are scaled too
+  const segs = [{ name: 'a', share: 0.5, wtpRange: [10, 30] }, { name: 'b', share: 0.5, wtpRange: [40, 90] }];
+  const sg = checkObserved({ price: 35, buyers: 20, total: 200, wtpDistribution: 'segmented', segments: segs });
+  assert.ok(sg.calibration.scale > 0 && sg.calibration.wtpRange === undefined);
+  const sm = checkObserved({ price: 40, buyers: 20, total: 100, wtpSamples: [20, 30, 40, 50, 60, 70] });
+  assert.ok(sm.calibration.scale > 0);
+
+  // Validation
+  for (const bad of [{ price: 0, buyers: 1, total: 10 }, { price: 49, buyers: -1, total: 10 }, { price: 49, buyers: 11, total: 10 }, { price: 49, buyers: 1.5, total: 10 },
+    { price: 49, buyers: 1, total: 0 }, { price: 49, buyers: 1, total: 200000 }, { price: 49, buyers: 1, total: 10, numAgents: 5 }]) {
+    assert.throws(() => checkObserved(bad), e => e instanceof RangeError || e instanceof TypeError, `should reject ${JSON.stringify(bad)}`);
+  }
+
+  // CLI
+  const C = ['check', '49', '--buyers', '31', '--total', '200'];
+  const out = cli(...C);
+  assert.ok(out.includes('31 of 200 bought') && out.includes('Mismatch') && out.includes('--wtp 20.'), out);
+  assert.ok(cli('check', '49', '--buyers', String(real), '--total', '200').includes('Consistent'));
+  const jc = JSON.parse(cli(...C, '--format', 'json'));
+  assert.strictEqual(jc.verdict, 'mismatch');
+  assert.ok(!('rates' in jc.simulated), 'json output leaves out the raw cohort list');
+  assert.ok(cli(...C, '--format', 'csv').split('\n')[0].startsWith('price,buyers,total,observed_rate'));
+  assert.ok(cli(...C, '--wtp', '10,60').includes('WTP $10–$60'));
+  const failsC = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(failsC('check', '49', '--total', '200').includes('needs --buyers'));
+  assert.ok(failsC('check', '49', '--buyers', '300', '--total', '200').includes('between 0 and total'));
+  assert.ok(failsC('check', '49', '--buyers', '5', '--total', '200', '--agents', '50').includes('--agents does not apply'));
+  assert.ok(failsC('check', '--buyers', '5', '--total', '200').includes('check needs <price>'));
 }
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad

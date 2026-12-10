@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **`abs check <price> --buyers N --total M`** and `checkObserved()`: compares a real conversion (N of M people who saw the price bought) with simulated groups of the same size, gives a verdict (consistent / borderline / mismatch), and finds the WTP multiplier (and `--wtp` range) that would reproduce it, with a 95% interval. `--config` accepts `buyers` and `total`; json and csv output included.
+
 ## 2.7.0
 
 ### New

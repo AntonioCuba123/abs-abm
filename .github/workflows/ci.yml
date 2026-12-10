@@ -37,6 +37,7 @@ jobs:
           node src/cli.js 49 --runs 50 --seed 1 | grep -q "P10"
           node src/cli.js 49 --cost 20 --fixed-cost 5000 --market-size 1000 --seed 8 | grep -q "Break-even: 173 units"
           node src/cli.js 49 --config examples/market.json --seed 1 | grep -q "By segment:"
+          node src/cli.js check 49 --buyers 31 --total 200 | grep -q "Mismatch"
           test "$(node src/cli.js sweep 20 100 --step 10)" = "$(node src/cli.js sweep 20 100 --step 10)"
           ! node src/cli.js sweep 100 20 2> /dev/null
           ! node src/cli.js --bogus 2> /dev/null

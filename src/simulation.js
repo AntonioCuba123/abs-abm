@@ -666,4 +666,97 @@ function sweepPrices(options = {}) {
   return { points, best, plateau, runs };
 }
 
-module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, computeEconomics, summarizeWtp, UserAgent, createRng, shuffle };
+const MAX_OBSERVED_TOTAL = 100000;
+
+/** Wilson score interval (95%) for a proportion: well behaved for small samples and for 0% or 100%. */
+function wilsonInterval(successes, total, z = 1.959963984540054) {
+  const p = successes / total;
+  const denom = 1 + z * z / total;
+  const center = (p + z * z / (2 * total)) / denom;
+  const half = z * Math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denom;
+  // exact at the edges: rounding must not turn 0% into 3e-18
+  return { lo: successes === 0 ? 0 : Math.max(0, center - half), hi: successes === total ? 1 : Math.min(1, center + half) };
+}
+
+/** The same WTP assumption with every willingness-to-pay multiplied by k (shape preserved). */
+function scaleWtpAssumption(config, k) {
+  const c = { ...config };
+  if (c.wtpSamples !== undefined) {
+    c.wtpSamples = c.wtpSamples.map(v => v * k);
+  } else if (c.wtpDistribution === 'segmented') {
+    c.segments = c.segments.map(g => ({ ...g, wtpRange: g.wtpRange.map(v => v * k) }));
+  } else {
+    const range = c.wtpRange || c.persona?.wtpRange || DEFAULT_WTP_RANGE;
+    c.wtpRange = range.map(v => v * k);
+    if (c.persona?.wtpRange) c.persona = { ...c.persona, wtpRange: undefined };
+  }
+  return c;
+}
+
+/**
+ * Does the simulation agree with what really happened? You sold to `buyers` of the `total` people who
+ * were actually offered `price`. This simulates many cohorts of that same size under your WTP
+ * assumption and places the real conversion among them; if it does not fit, it finds how much lower or
+ * higher the WTP would have to be to reproduce it.
+ *
+ * Note: a simulated "buy" means "can afford it and gets the features"; real conversion also loses people
+ * to everything else (traffic quality, trust, timing), so compare with people who really saw the offer.
+ *
+ * @param {object} options - `price`, `buyers`, `total`, optional `runs` (default adapts to the sample size), `seed`,
+ *   plus any simulation option (wtpRange, wtpSamples, segments, features, tolerance...). `numAgents` is set to `total`.
+ * @returns {object} { price, observed, simulated, percentile, pValue, verdict, direction, calibration }
+ */
+function checkObserved(options = {}) {
+  const { price, buyers, total, runs: runsOpt, seed = 1, numAgents, unitCost: _uc, fixedCost: _fc, marketSize: _ms, ...sim } = options;
+  if (!Number.isFinite(price) || price <= 0) throw new RangeError(`invalid price: ${price}. Must be a number greater than 0`);
+  if (!Number.isInteger(total) || total < 1 || total > MAX_OBSERVED_TOTAL) throw new RangeError(`invalid total: ${total}. Must be an integer between 1 and ${MAX_OBSERVED_TOTAL}`);
+  if (!Number.isInteger(buyers) || buyers < 0 || buyers > total) throw new RangeError(`invalid buyers: ${buyers}. Must be an integer between 0 and total (${total})`);
+  if (numAgents !== undefined) throw new RangeError('numAgents is taken from the observed total: do not pass it');
+  const runs = runsOpt === undefined ? Math.max(50, Math.min(200, Math.floor(4e6 / total))) : runsOpt;
+  validateRuns(runs, seed);
+
+  const rate = buyers / total;
+  const rates = [];
+  for (let r = 0; r < runs; r++) rates.push(runAbsSimulation({ ...sim, price, numAgents: total, seed: seed + r, agentDetailLimit: 0 }).buyCount / total);
+  const sorted = [...rates].sort((a, b) => a - b);
+  const below = sorted.filter(x => x < rate - 1e-12).length;
+  const equal = sorted.filter(x => Math.abs(x - rate) <= 1e-12).length;
+  const F = (below + equal / 2) / runs;           // where the real conversion sits among the simulated cohorts
+  const pValue = Math.min(1, 2 * Math.min(F, 1 - F));
+  const verdict = pValue < 0.01 ? 'mismatch' : pValue < 0.10 ? 'borderline' : 'consistent';
+  const direction = verdict === 'consistent' ? null : (F < 0.5 ? 'lower' : 'higher');
+
+  // What WTP scale reproduces the real conversion (and its 95% interval)? Bisection on a log scale:
+  // more WTP never means fewer buyers, so the expected buy rate rises with the scale.
+  const CAL_AGENTS = 12000, K_MIN = 0.02, K_MAX = 50;
+  const meanRate = k => runAbsSimulation({ ...scaleWtpAssumption(sim, k), price, numAgents: CAL_AGENTS, seed: 7, agentDetailLimit: 0 }).buyCount / CAL_AGENTS;
+  const solve = target => {
+    if (meanRate(K_MIN) >= target) return { scale: K_MIN, bound: 'lower' };
+    if (meanRate(K_MAX) <= target) return { scale: K_MAX, bound: 'upper' };
+    let lo = Math.log(K_MIN), hi = Math.log(K_MAX);
+    for (let i = 0; i < 26; i++) {
+      const mid = (lo + hi) / 2;
+      if (meanRate(Math.exp(mid)) < target) lo = mid; else hi = mid;
+    }
+    return { scale: Math.exp((lo + hi) / 2), bound: null };
+  };
+  const ci = wilsonInterval(buyers, total);
+  const best = solve(rate), low = solve(ci.lo), high = solve(ci.hi);
+  // At 0% or 100% no single scale reproduces the rate (it is a floor or a ceiling): report only the interval.
+  const calibration = { scale: best.bound ? null : sig(best.scale), bound: best.bound, scaleRange: { lo: sig(low.scale), hi: sig(high.scale) } };
+  if (!best.bound) {
+    const scaled = scaleWtpAssumption(sim, best.scale);
+    if (scaled.wtpRange) calibration.wtpRange = scaled.wtpRange.map(round2);
+  }
+  const before = sim.wtpRange || sim.persona?.wtpRange || (sim.wtpSamples === undefined && sim.wtpDistribution !== 'segmented' ? DEFAULT_WTP_RANGE : undefined);
+  if (before) calibration.assumedWtpRange = before;
+
+  return {
+    price,
+    observed: { buyers, total, rate: sig(rate), ci: { lo: sig(ci.lo), hi: sig(ci.hi) } },
+    simulated: { numAgents: total, runs, mean: sig(rates.reduce((a, b) => a + b, 0) / runs), p10: sig(quantile(sorted, 0.1)), p50: sig(quantile(sorted, 0.5)), p90: sig(quantile(sorted, 0.9)), rates },
+    percentile: round2(F * 100), pValue: sig(pValue), verdict, direction, calibration
+  };
+}
+
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, checkObserved, scaleWtpAssumption, computeEconomics, summarizeWtp, UserAgent, createRng, shuffle };
