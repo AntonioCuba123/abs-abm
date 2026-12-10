@@ -1,7 +1,7 @@
 // Essentially deterministic tests: the simulation is random, so we
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, checkObserved, computeEconomics, summarizeWtp, createRng, shuffle } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, computeEconomics, summarizeWtp, createRng, shuffle } = require('../src/simulation');
 const { parseWtpCsv } = require('../src/data');
 
 const avgPmf = (price, runs = 300) => {
@@ -556,6 +556,63 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(failsC('check', '49', '--buyers', '300', '--total', '200').includes('between 0 and total'));
   assert.ok(failsC('check', '49', '--buyers', '5', '--total', '200', '--agents', '50').includes('--agents does not apply'));
   assert.ok(failsC('check', '--buyers', '5', '--total', '200').includes('check needs <price>'));
+}
+
+// ---- Sensitivity to the WTP assumption (--wtp-grid) ----
+{
+  const SC = [{ wtpRange: [6, 12] }, { wtpRange: [5, 15] }, { wtpRange: [4, 18] }];
+  const base = { minPrice: 4, maxPrice: 18, step: 1, unitCost: 3, runs: 30 };
+  const sens = sensitivitySweep({ ...base, scenarios: SC });
+  assert.strictEqual(sens.metric, 'expectedProfit');
+  assert.strictEqual(sens.scenarios.length, 3);
+  assert.deepStrictEqual(sens.scenarios.map(s => s.name), ['WTP $6–$12', 'WTP $5–$15', 'WTP $4–$18']);
+  SC.forEach((sc, i) => {
+    const own = sweepPrices({ ...base, ...sc });
+    assert.deepStrictEqual(sens.scenarios[i].values, own.points.map(p => p.expectedProfit), 'a scenario equals its own sweep (same seed)');
+    assert.strictEqual(sens.scenarios[i].bestPrice, own.best.profit.price);
+  });
+  // The robust prices are the true maximin / minimax-regret over the table (brute force)
+  const bests = sens.scenarios.map(s => Math.max(...s.values));
+  const rows = sens.prices.map((price, j) => ({ price, worst: Math.min(...sens.scenarios.map(s => s.values[j])), regret: Math.max(...sens.scenarios.map((s, i) => bests[i] - s.values[j])) }));
+  assert.strictEqual(sens.robust.maximin.price, rows.reduce((b, r) => (r.worst > b.worst ? r : b)).price, 'maximin price');
+  assert.strictEqual(sens.robust.minRegret.price, rows.reduce((b, r) => (r.regret < b.regret ? r : b)).price, 'minimax regret price');
+  assert.ok(sens.robust.minRegret.maxRegret <= Math.min(...rows.map(r => r.regret)) + 1e-6);
+  const optima = sens.scenarios.map(s => s.bestPrice);
+  assert.deepStrictEqual(sens.optimaRange, { min: Math.min(...optima), max: Math.max(...optima) });
+  assert.ok(sens.optimaRange.max > sens.optimaRange.min, 'a wider WTP range moves the best price');
+  // One scenario: the robust price is that scenario's own best price
+  const single = sensitivitySweep({ ...base, scenarios: [{ wtpRange: [5, 15] }] });
+  assert.strictEqual(single.robust.maximin.price, single.scenarios[0].bestPrice);
+  assert.strictEqual(single.robust.minRegret.maxRegret, 0);
+  // Without a unit cost the metric is revenue
+  assert.strictEqual(sensitivitySweep({ minPrice: 4, maxPrice: 8, step: 1, runs: 5, scenarios: [{ wtpRange: [5, 15] }] }).metric, 'expectedRevenue');
+  // Validation
+  for (const bad of [[], null, 'x', [1], [{ wtpRange: [1, 2], runs: 5 }], [{ wtpRange: [1, 2], seed: 3 }], [{ name: 'a' }, { name: 'a' }],
+    Array.from({ length: 21 }, (_, i) => ({ name: 'n' + i })), [{ wtpRange: [10, 5] }]]) {
+    assert.throws(() => sensitivitySweep({ ...base, scenarios: bad }), e => e instanceof RangeError || e instanceof TypeError, `should reject ${JSON.stringify(bad)?.slice(0, 60)}`);
+  }
+
+  // CLI
+  const fs3 = require('fs'), os3 = require('os'), path3 = require('path');
+  const dir3 = fs3.mkdtempSync(path3.join(os3.tmpdir(), 'abs-grid-'));
+  const GRID = ['sweep', '4', '18', '--step', '1', '--cost', '3', '--runs', '30', '--wtp-grid', '6,12;5,15;4,18'];
+  const table = cli(...GRID);
+  assert.ok(table.includes('3 WTP scenarios') && table.includes('best worst case') && table.includes('least regret') && table.includes('Price that holds up'), table);
+  assert.ok(table.includes('WTP $6–$12') && table.includes('The best price moves from'));
+  const js = JSON.parse(cli(...GRID, '--format', 'json'));
+  assert.strictEqual(js.robust.maximin.price, sens.robust.maximin.price, 'CLI = library');
+  const csv = cli(...GRID, '--format', 'csv').trim().split('\n');
+  assert.ok(csv[0].startsWith('price,profit_WTP $6–$12') && csv[0].endsWith('best_worst_case,least_regret') && csv.length === sens.prices.length + 1);
+  assert.ok(cli(...GRID, '--agents', '60').includes('30 runs × 60 agents'));
+  const gcfg = path3.join(dir3, 'grid.json');
+  fs3.writeFileSync(gcfg, JSON.stringify({ cost: 3, wtpGrid: [[6, 12], [5, 15]], sweep: { min: 4, max: 18, step: 1 }, runs: 20 }));
+  assert.ok(cli('--config', gcfg).includes('2 WTP scenarios'), 'wtpGrid in the config');
+  const fails = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(fails('sweep', '4', '18', '--wtp-grid', '6,12;oops').includes('is not a MIN,MAX pair'));
+  assert.ok(fails('sweep', '4', '18', '--wtp-grid', '6,12', '--wtp', '5,9').includes('--wtp-grid replaces --wtp'));
+  assert.ok(fails('sweep', '4', '18', '--wtp-grid', ';').includes('at least one MIN,MAX pair'));
+  assert.ok(fails('sweep', '4', '18', '--wtp-grid', '0,10', '--distribution', 'lognormal').includes('lognormal needs min > 0'));
+  fs3.rmSync(dir3, { recursive: true, force: true });
 }
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad

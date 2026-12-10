@@ -129,6 +129,12 @@ def person(d, cx, cy, s, i, shirt, mood="flat", alpha=1.0):
     elif mood == "frown": d.arc([cx - 5 * s, cy - 7 * s, cx + 5 * s, cy + 1 * s], 200, 340, fill=dark, width=w)
     else: d.line([cx - 4 * s, cy - 4 * s, cx + 4 * s, cy - 4 * s], fill=dark, width=w)
 
+def mini(d, cx, cy, s, i, shirt, alpha=1.0):
+    # light-weight figure for crowds of hundreds: body + head, colour = decision
+    skin = fade(SKIN[i * 7 % 5], alpha); sh = fade(shirt, alpha)
+    d.rounded_rectangle([cx - 17 * s, cy + 5 * s, cx + 17 * s, cy + 36 * s], radius=int(10 * s), fill=sh)
+    d.ellipse([cx - 12 * s, cy - 24 * s, cx + 12 * s, cy + 2 * s], fill=skin)
+
 MOOD = {"b": ("smile", GRN), "m": ("flat", AMB), "n": ("frown", RED)}
 
 # ---- terminal
@@ -202,9 +208,9 @@ def s_problem(d, t):
     if t > 9.4: center(d, 545, "Surveys are slow. A/B tests need customers you don't have yet.", f_small, fade(MUTED, prog(t, 9.4)))
     if t > 11.2: center(d, 610, "What if you could rehearse the market first?", f_h, fade(GRN, prog(t, 11.2, 0.8)))
 
-# ================================================================ 2. the agents (150 of them)
+# ================================================================ 2. the agents (999 of them)
 CROWD_W = D["crowd"]["wtp"]; NA = len(CROWD_W)
-COLS, ROWS = 30, 5; CX0, CY0, CDX, CDY = 90, 175, 38.6, 62
+COLS, ROWS = 53, 19; CX0, CY0, CDX, CDY = 62, 152, 22.0, 17.4; CS = 0.27
 def crowd_spots():
     spots = []
     for target in (36, 52, 68):
@@ -217,14 +223,14 @@ def price_at(t):
         if t0 <= t < t1: return round(p0 + (p1 - p0) * ease((t - t0) / max(1e-6, min(0.9, t1 - t0))) if p0 != p1 else p0)
     return KF[-1][1]
 HOLDS = [(3.4, 49), (4.4, 36), (8.0, 24), (11.4, 62), (15.2, 78)]
-CAPS = [(0, "150 synthetic customers. Each one has a WTP, needs some features and has a tolerance."),
+CAPS = [(0, "999 synthetic customers. Each one has a WTP, needs some features and has a tolerance."),
         (3.4, "Price ≤ WTP: buy.  A little over: maybe.  Too high: no-buy."),
         (4.4, "Lower the price and more of them say yes..."),
         (8.0, "...but at $24 you give everything away."),
         (11.4, "Raise it and the crowd thins out."),
         (17.8, "Somewhere in the middle is the price worth rehearsing.")]
 def s_agents(d, t):
-    head(d, t, "Meet the agents", "150 customers, one price")
+    head(d, t, "Meet the agents", "999 customers, one price")
     price = price_at(t); code = D["crowd"]["byPrice"][str(max(20, min(90, price)))]
     # price sign
     sx, sy, sw, sh = 640, 24, 250, 84
@@ -239,14 +245,14 @@ def s_agents(d, t):
     # crowd
     for i in range(NA):
         r, c = divmod(i, COLS); cx = CX0 + c * CDX; cy = CY0 + r * CDY
-        a = prog(t, 0.3 + (i % COLS) * 0.02 + r * 0.05, 0.4)
+        a = prog(t, 0.3 + (i % COLS) * 0.012 + r * 0.04, 0.4)
         if a <= 0: continue
         mood, col = MOOD[code[i]] if t >= 3.4 else ("flat", MUTED)
         hop = 0
         if t >= 3.4 and code[i] == "b":
             for th, _ in HOLDS:
-                if 0 < t - th < 0.5 and (i * 7) % 5 < 3: hop = -9 * math.sin(math.pi * (t - th) / 0.5)
-        person(d, cx, cy + hop, 0.58, i, col, mood, a)
+                if 0 < t - th < 0.5 and (i * 7) % 5 < 3: hop = -5 * math.sin(math.pi * (t - th) / 0.5)
+        mini(d, cx, cy + hop, CS, i, col, a)
     # coins flying to the register on each hold
     for th, p in HOLDS:
         if 0 < t - th < 1.6:
@@ -653,13 +659,42 @@ def s_check(d, t):
     head(d, t, "Check against reality", "Does the simulation agree with what happened?")
     terminal(d, t, CHK_STEPS, "abs-abm: the real CLI output", y0=118, h=470, line_dt=0.3)
     caption(d, t, term_len(CHK_STEPS, line_dt=0.3), "Real conversion far below the simulation: the WTP assumption was too high. It says by how much.", AMB, y=620)
+def s_sensitivity(d, t):
+    head(d, t, "Sensitivity to your WTP assumption", "Which price survives being wrong?")
+    G = D["sensGrid"]; xs = G["prices"]
+    ch = Chart((150, 250, 1190, 560), (4, 18), (0, 4.4), xticks=range(4, 19, 2), yticks=(0, 1, 2, 3, 4), yfmt=lambda v: f"${v:g}")
+    ch.axes(d); right(d, 1190, 224, "profit per customer", f_mono_s, SOFT)
+    cols = [GRN, AMB, PUR]
+    for k, sc in enumerate(G["scenarios"]):
+        t0 = 0.5 + k * 1.3
+        if t < t0: break
+        ch.line(d, xs, sc["values"], prog(t, t0, 1.1), cols[k], 3)
+        d.text((ch.X(sc["overrides"]["wtpRange"][0]) + 4, 190 + k * 0), "", font=f_mono_s, fill=cols[k])
+        lab = sc["name"]; d.text((90 + k * 330, 188), lab, font=f_mono_b, fill=fade(cols[k], prog(t, t0)))
+        if t > t0 + 1.0:
+            a = prog(t, t0 + 1.0, 0.4); x, y = ch.X(sc["bestPrice"]), ch.Y(sc["bestValue"]); dot(d, x, y, 7, fade(cols[k], a))
+            d.text((x - 20, y - 34), f"${sc['bestPrice']}", font=f_mono_b, fill=fade(cols[k], a))
+    if t > 4.6:
+        worst = [r["worst"] for r in G["table"]]
+        ch.line(d, xs, worst, prog(t, 4.6, 1.4), STRONG, 6)
+        d.text((ch.X(12.6), ch.Y(0.75)), "worst case", font=f_mono_b, fill=fade(STRONG, prog(t, 4.8)))
+        if t > 6.2:
+            a = prog(t, 6.2); m = G["robust"]["maximin"]; x = ch.X(m["price"])
+            d.line([x, ch.Y(m["worst"]), x, ch.y1], fill=fade(STRONG, a), width=3); dot(d, x, ch.Y(m["worst"]), 10, fade(STRONG, a))
+            d.rounded_rectangle([x - 150, 600, x + 150, 640], radius=10, fill=fade((40, 40, 40), a))
+            center(d, 607, f"best worst case: ${m['price']:g}", f_mono_b, fade(STRONG, a), cx=x)
+    if t > 8.0:
+        a = prog(t, 8.0); r = G["robust"]["minRegret"]; x = ch.X(r["price"]); d.line([x, 250, x, ch.y1], fill=fade(AMB, a * 0.8), width=2)
+        d.text((x + 12, ch.Y(1.6)), f"least regret ${r['price']:g}", font=f_mono_b, fill=fade(AMB, a))
+    caption(d, t, 9.0, "The best price moves with the assumption. Pick one that holds up, then test it.", MUTED, y=665)
+
 
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

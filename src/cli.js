@@ -4,7 +4,7 @@
 //   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
 const path = require('path');
-const { quickValidate, runMonteCarlo, sweepPrices, checkObserved, summarizeWtp } = require('./simulation');
+const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, summarizeWtp } = require('./simulation');
 const { parseWtpCsv } = require('./data');
 
 const USAGE = `Usage:
@@ -19,6 +19,7 @@ Options:
   --wtp-col NAME|N                   which CSV column holds the WTP (name or 1-based index)
   --smooth                           smooth the observed WTP distribution (helps with small samples)
   --distribution uniform|lognormal|segmented   shape of the WTP distribution (default: uniform)
+  --wtp-grid "MIN,MAX;MIN,MAX;..."   (sweep) run the sweep under several WTP ranges and find the price that holds up
   --buyers N --total M   (check) real result at <price>: N bought out of M who were offered it
   --config FILE.json                 read options (and market segments) from a JSON file; flags override it
   --cost N                           unit cost: shows expected profit
@@ -41,6 +42,7 @@ Examples:
   abs 49 --cost 20 --fixed-cost 5000 --market-size 1000   # break-even units and net profit
   abs sweep 20 100 --cost 20 --format csv > sweep.csv
   abs 49 --distribution lognormal --wtp 20,100    # right-skewed WTP: --wtp is the 5th-95th percentile
+  abs sweep 4 18 --cost 3 --wtp-grid "6,12;5,15;4,18"   # which price survives a wrong WTP assumption?
   abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file`;
 
 function fail(msg) {
@@ -63,7 +65,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--buyers', '--total']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -97,8 +99,13 @@ if (opts.config !== undefined) {
     step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
+    if (k === 'wtpGrid') {
+      if (!Array.isArray(v) || v.some(r => !Array.isArray(r))) fail(`${opts.config}: "wtpGrid" must be a list of [min, max] pairs`);
+      if (opts['wtp-grid'] === undefined) opts['wtp-grid'] = v.map(r => r.join(',')).join(';');
+      continue;
+    }
     if (k.startsWith('_') || k === 'price' || k === 'tolerance' || k === 'sweep') continue; // keys starting with _ are notes
-    if (!(k in KEYS)) fail(`${opts.config}: unknown key "${k}". Allowed: price, tolerance, sweep, segments, ${Object.keys(KEYS).join(', ')}`);
+    if (!(k in KEYS)) fail(`${opts.config}: unknown key "${k}". Allowed: price, tolerance, sweep, segments, wtpGrid, ${Object.keys(KEYS).join(', ')}`);
     const flag = KEYS[k];
     if (opts[flag] === undefined) opts[flag] = Array.isArray(v) ? v.join(',') : flag === 'smooth' ? (v === true ? true : undefined) : String(v);
   }
@@ -196,6 +203,57 @@ const breakEvenLine = (units, margin) => units === null
 const band = (b, f) => `P10 ${f(b.p10)} · P50 ${f(b.p50)} · P90 ${f(b.p90)}`;
 const pct = x => x.toFixed(1) + '%';
 
+// ---- Sensitivity output (--wtp-grid) ---------------------------------------------------
+function printSensitivity(sens, { minPrice, maxPrice, runs }) {
+  const isProfit = sens.metric === 'expectedProfit';
+  const what = isProfit ? 'profit' : 'revenue';
+  const rows = sens.table;
+  const worstPrice = sens.robust.maximin.price, regretPrice = sens.robust.minRegret.price;
+  const notes = [];
+  if (sens.optimaRange.min === sens.prices[0] || sens.optimaRange.max === sens.prices[sens.prices.length - 1]) {
+    notes.push('⚠ An optimum is at an end of the evaluated range: widen it to confirm there is no better price outside.');
+  }
+  if (format === 'json') {
+    console.log(JSON.stringify({ ...sens, notes }, null, 2));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  if (format === 'csv') {
+    const cols = ['price'].concat(sens.scenarios.map(sc => `${what}_${sc.name}`), ['worst_case', 'max_regret', 'best_worst_case', 'least_regret']);
+    console.log(cols.map(csvCell).join(','));
+    for (const r of rows) console.log([r.price].concat(r.values, [r.worst, r.maxRegret, r.price === worstPrice, r.price === regretPrice]).map(csvCell).join(','));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  console.log(`Price sensitivity $${minPrice}–$${maxPrice} · ${sens.prices.length} prices · ${runs} runs × ${sens.numAgents} agents · ${sens.scenarios.length} WTP scenarios` +
+    (unitCost !== undefined ? ` · cost ${money(unitCost)}` : ''));
+  console.log('');
+  if (sens.scenarios.length <= 6) {
+    const W = Math.max(10, ...sens.scenarios.map(sc => sc.name.length)) + 2;
+    console.log('   Price ' + sens.scenarios.map(sc => sc.name.padStart(W)).join('') + '     Worst  Max regret');
+    for (const r of rows) {
+      const mark = [r.price === worstPrice ? '◀ best worst case' : '', r.price === regretPrice ? '◀ least regret' : ''].filter(Boolean).join('  ');
+      console.log(`  ${('$' + r.price).padStart(6)} ` + r.values.map(v => money(v).padStart(W)).join('') + `${money(r.worst).padStart(10)}${money(r.maxRegret).padStart(12)}  ${mark}`.trimEnd());
+    }
+    console.log('');
+  }
+  console.log(`Best ${what} price in each scenario (per potential customer):`);
+  const nameW = Math.max(...sens.scenarios.map(x => x.name.length));
+  for (const sc of sens.scenarios) {
+    console.log(`  ${sc.name.padEnd(nameW)}  $${sc.bestPrice}  (${money(sc.bestValue)})` +
+      (sc.plateau.min !== null && sc.plateau.min !== sc.plateau.max ? ` · near-optimal $${sc.plateau.min}–$${sc.plateau.max}` : ''));
+  }
+  console.log('');
+  console.log('Price that holds up if your WTP assumption is wrong:');
+  console.log(`  Best worst case: $${worstPrice} (${what} is at least ${money(sens.robust.maximin.worst)} in every scenario)`);
+  console.log(`  Least regret:    $${regretPrice} (never more than ${money(sens.robust.minRegret.maxRegret)} below the best price of any scenario)`);
+  const spread = sens.optimaRange;
+  console.log(spread.min === spread.max
+    ? `The best price is $${spread.min} in every scenario: your WTP range does not change the answer.`
+    : `The best price moves from $${spread.min} to $${spread.max} depending on the WTP range: the assumption matters, so check it against real customers.`);
+  notes.forEach(n => console.log(n));
+}
+
 // ---- Observed-vs-simulated output (check) ------------------------------------------------
 function printCheck(c) {
   const { simulated: sim, observed: obs, calibration: cal } = c;
@@ -266,6 +324,25 @@ function main() {
     if (maxPrice <= minPrice) fail('<max> must be greater than <min>');
     const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 100;
     const step = opts.step !== undefined ? num(opts.step, '--step') : undefined;
+
+    // ---- --wtp-grid: the same sweep under several WTP assumptions -------------------
+    if (opts['wtp-grid'] !== undefined) {
+      if (wtpRange || segments || wtpSamples) fail('--wtp-grid replaces --wtp, segments and --wtp-file: put the WTP scenarios in the grid');
+      const scenarios = String(opts['wtp-grid']).split(';').map(x => x.trim()).filter(Boolean).map(pair => {
+        const mm = pair.split(',').map(Number);
+        if (mm.length !== 2 || mm.some(v => !Number.isFinite(v))) fail(`--wtp-grid: "${pair}" is not a MIN,MAX pair`);
+        return { wtpRange: mm };
+      });
+      if (scenarios.length === 0) fail('--wtp-grid needs at least one MIN,MAX pair');
+      let sens;
+      try {
+        sens = sensitivitySweep({ minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpDistribution, scenarios });
+      } catch (e) {
+        fail(e.message);
+      }
+      printSensitivity(sens, { minPrice, maxPrice, runs });
+      return;
+    }
 
     let res;
     try {

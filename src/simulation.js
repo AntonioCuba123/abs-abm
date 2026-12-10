@@ -759,4 +759,57 @@ function checkObserved(options = {}) {
   };
 }
 
-module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, checkObserved, scaleWtpAssumption, computeEconomics, summarizeWtp, UserAgent, createRng, shuffle };
+const MAX_SCENARIOS = 20;
+const SCENARIO_FORBIDDEN = ['minPrice', 'maxPrice', 'step', 'runs', 'seed', 'numAgents', 'scenarios', 'price'];
+
+/**
+ * Sensitivity of the best price to your assumptions. Runs the same price sweep under several
+ * scenarios (each scenario overrides some options, typically `wtpRange`) with the same seed, and
+ * answers: which price is best in each scenario, and which one holds up if you are wrong?
+ *  - maximin: the price whose WORST outcome across scenarios is highest.
+ *  - minimax regret: the price whose largest shortfall from each scenario's own best price is smallest.
+ * Money metric: profit per potential customer if `unitCost` is given, revenue otherwise.
+ *
+ * @param {object} options - Same as sweepPrices, plus `scenarios`: [{ name?, ...overrides }] (1 to 20)
+ * @returns {{metric: string, runs: number, numAgents: number, prices: number[], scenarios: object[], table: object[], robust: object, optimaRange: object}}
+ */
+function sensitivitySweep(options = {}) {
+  const { scenarios, ...base } = options;
+  if (!Array.isArray(scenarios) || scenarios.length === 0) throw new TypeError('scenarios must be a non-empty array of option objects');
+  if (scenarios.length > MAX_SCENARIOS) throw new RangeError(`Too many scenarios (${scenarios.length}). Maximum ${MAX_SCENARIOS}`);
+  const metric = base.unitCost !== undefined ? 'expectedProfit' : 'expectedRevenue';
+  const names = scenarios.map((sc, i) => {
+    if (sc === null || typeof sc !== 'object' || Array.isArray(sc)) throw new TypeError(`scenarios[${i}] must be an object of option overrides`);
+    const bad = SCENARIO_FORBIDDEN.find(k => k in sc);
+    if (bad) throw new RangeError(`scenarios[${i}] cannot override "${bad}": the price grid, runs, seed and agents are shared by all scenarios`);
+    return sc.name !== undefined ? String(sc.name) : Array.isArray(sc.wtpRange) ? `WTP $${sc.wtpRange[0]}–$${sc.wtpRange[1]}` : `scenario ${i + 1}`;
+  });
+  if (new Set(names).size !== names.length) throw new RangeError('scenario names must be unique');
+
+  const results = scenarios.map(sc => {
+    const { name: _n, ...overrides } = sc;
+    return { overrides, res: sweepPrices({ ...base, ...overrides }) };
+  });
+  const prices = results[0].res.points.map(p => p.price);
+  const out = results.map(({ overrides, res }, i) => {
+    const values = res.points.map(p => p[metric]);
+    const top = Math.max(...values);
+    const bestIdx = values.indexOf(top);
+    const near = top > 0 ? prices.filter((_, j) => values[j] >= top * 0.98) : [];
+    return { name: names[i], overrides, bestPrice: prices[bestIdx], bestValue: top, plateau: { min: near.length ? near[0] : null, max: near.length ? near[near.length - 1] : null }, values };
+  });
+  const table = prices.map((price, j) => {
+    const values = out.map(o => o.values[j]);
+    return { price, values, worst: Math.min(...values), maxRegret: sig(Math.max(...out.map(o => o.bestValue - o.values[j]))) };
+  });
+  const maximin = table.reduce((b, r) => (r.worst > b.worst ? r : b), table[0]);
+  const minRegret = table.reduce((b, r) => (r.maxRegret < b.maxRegret ? r : b), table[0]);
+  const optima = out.map(o => o.bestPrice);
+  return {
+    metric, runs: results[0].res.runs, numAgents: base.numAgents ?? 30, prices, scenarios: out, table,
+    robust: { maximin: { price: maximin.price, worst: maximin.worst }, minRegret: { price: minRegret.price, maxRegret: minRegret.maxRegret } },
+    optimaRange: { min: Math.min(...optima), max: Math.max(...optima) }
+  };
+}
+
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, scaleWtpAssumption, computeEconomics, summarizeWtp, UserAgent, createRng, shuffle };
