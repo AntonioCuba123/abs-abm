@@ -178,6 +178,47 @@ How to read it: going from $8 to $9 gives **~2% more profit** (3.46 → 3.53) bu
 
 If the optimum moves that much, **do not decide with the simulator**: use it to pick 2 or 3 prices and test them with real customers (a week at each price, or a limited offer).
 
+### Sensitivity grid: which price survives a wrong assumption (`--wtp-grid`)
+
+![The same profit curves under three WTP ranges, with the price that holds up in the worst case and the one with the least regret](docs/sensitivity.gif)
+
+The table above repeats the sweep by hand. `--wtp-grid` does it in one command: the same price sweep (same seed, so the scenarios are comparable) under several WTP ranges, plus the price that **holds up if you are wrong**:
+
+```bash
+node src/cli.js sweep 4 18 --step 1 --cost 3 --wtp-grid "6,12;5,15;4,18"
+```
+
+```
+Price sensitivity $4–$18 · 15 prices · 100 runs × 30 agents · 3 WTP scenarios · cost $3.00
+
+   Price   WTP $6–$12  WTP $5–$15  WTP $4–$18     Worst  Max regret
+      $6        $3.00       $2.71       $2.58     $2.58       $1.41
+      $7        $3.33       $3.21       $3.13     $3.13       $0.86
+      $8        $3.28       $3.46       $3.52     $3.28       $0.47  ◀ best worst case
+      $9        $2.99       $3.53       $3.79     $2.99       $0.33  ◀ least regret
+     $10        $2.24       $3.49       $3.94     $2.24       $1.08
+     $11        $1.29       $3.14       $3.99     $1.29       $2.04
+     $12        $0.00       $2.63       $3.81     $0.00       $3.33
+(…)
+
+Best profit price in each scenario (per potential customer):
+  WTP $6–$12  $7  ($3.33) · near-optimal $7–$8
+  WTP $5–$15  $9  ($3.53) · near-optimal $9–$10
+  WTP $4–$18  $11  ($3.99) · near-optimal $10–$11
+
+Price that holds up if your WTP assumption is wrong:
+  Best worst case: $8 (profit is at least $3.28 in every scenario)
+  Least regret:    $9 (never more than $0.33 below the best price of any scenario)
+The best price moves from $7 to $11 depending on the WTP range: the assumption matters, so check it against real customers.
+```
+
+- **Best in each scenario**: the profit-optimal price for every WTP range (here $7 to $11).
+- **Best worst case** (maximin): the price whose *lowest* result across scenarios is the highest.
+- **Least regret** (minimax regret): the price that is never far from the best price of any scenario. In the example, $9 is never more than $0.33 of profit per customer below the best price of any range, while $8 protects the floor (at least $3.28 everywhere). The two criteria can disagree: pick the one that matches how much a bad outcome hurts you.
+- If the best prices barely move, your WTP range does not matter much; if they move a lot (as here), use the simulator to pick 2 or 3 candidates and test them with real customers.
+- Up to 20 ranges, as `"MIN,MAX;MIN,MAX;..."`. In a `--config` file: `"wtpGrid": [[6, 12], [5, 15], [4, 18]]`. `--format json|csv` give every number. It replaces `--wtp`, segments and `--wtp-file` (the scenarios are the assumption).
+- In code: `sensitivitySweep({ minPrice, maxPrice, step, unitCost, scenarios: [{ wtpRange: [6, 12] }, ...] })` returns `scenarios`, a price-by-scenario `table` and `robust: { maximin, minRegret }`. A scenario can override any option (`wtpRange`, `tolerance`, `wtpDistribution`...) except the price grid, runs, seed and agents.
+
 ### What you can do with it
 
 ![Discount case: more buyers but less profit per customer](docs/use-cases.gif)

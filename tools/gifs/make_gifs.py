@@ -648,12 +648,42 @@ def s_license(d, t):
         for j, ln in enumerate(wrap(d, b, f_small, 440)): d.text((x + 32, y + 120 + j * 34), ln, font=f_small, fill=fade(INK, a))
     caption(d, t, 3.4, "github.com/AntonioCuba123/abs-abm", SOFT, y=560)
 
+def s_sensitivity(d, t):
+    head(d, t, "Sensitivity to your WTP assumption", "Which price survives being wrong?")
+    G = D["sensGrid"]; xs = G["prices"]
+    ch = Chart((150, 250, 1190, 560), (4, 18), (0, 4.4), xticks=range(4, 19, 2), yticks=(0, 1, 2, 3, 4), yfmt=lambda v: f"${v:g}")
+    ch.axes(d); right(d, 1190, 224, "profit per customer", f_mono_s, SOFT)
+    cols = [GRN, AMB, PUR]
+    for k, sc in enumerate(G["scenarios"]):
+        t0 = 0.5 + k * 1.3
+        if t < t0: break
+        ch.line(d, xs, sc["values"], prog(t, t0, 1.1), cols[k], 3)
+        d.text((ch.X(sc["overrides"]["wtpRange"][0]) + 4, 190 + k * 0), "", font=f_mono_s, fill=cols[k])
+        lab = sc["name"]; d.text((90 + k * 330, 188), lab, font=f_mono_b, fill=fade(cols[k], prog(t, t0)))
+        if t > t0 + 1.0:
+            a = prog(t, t0 + 1.0, 0.4); x, y = ch.X(sc["bestPrice"]), ch.Y(sc["bestValue"]); dot(d, x, y, 7, fade(cols[k], a))
+            d.text((x - 20, y - 34), f"${sc['bestPrice']}", font=f_mono_b, fill=fade(cols[k], a))
+    if t > 4.6:
+        worst = [r["worst"] for r in G["table"]]
+        ch.line(d, xs, worst, prog(t, 4.6, 1.4), STRONG, 6)
+        d.text((ch.X(12.6), ch.Y(0.75)), "worst case", font=f_mono_b, fill=fade(STRONG, prog(t, 4.8)))
+        if t > 6.2:
+            a = prog(t, 6.2); m = G["robust"]["maximin"]; x = ch.X(m["price"])
+            d.line([x, ch.Y(m["worst"]), x, ch.y1], fill=fade(STRONG, a), width=3); dot(d, x, ch.Y(m["worst"]), 10, fade(STRONG, a))
+            d.rounded_rectangle([x - 150, 600, x + 150, 640], radius=10, fill=fade((40, 40, 40), a))
+            center(d, 607, f"best worst case: ${m['price']:g}", f_mono_b, fade(STRONG, a), cx=x)
+    if t > 8.0:
+        a = prog(t, 8.0); r = G["robust"]["minRegret"]; x = ch.X(r["price"]); d.line([x, 250, x, ch.y1], fill=fade(AMB, a * 0.8), width=2)
+        d.text((x + 12, ch.Y(1.6)), f"least regret ${r['price']:g}", font=f_mono_b, fill=fade(AMB, a))
+    caption(d, t, 9.0, "The best price moves with the assumption. Pick one that holds up, then test it.", MUTED, y=665)
+
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),
