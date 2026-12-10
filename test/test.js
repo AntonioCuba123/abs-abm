@@ -1,7 +1,8 @@
 // Tests deterministas en lo esencial: la simulación es aleatoria, así que se
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation, sweepPrices, createRng, shuffle } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, sweepPrices, summarizeWtp, createRng, shuffle } = require('../src/simulation');
+const { parseWtpCsv } = require('../src/data');
 
 const avgPmf = (price, runs = 300) => {
   let s = 0;
@@ -171,6 +172,74 @@ assert.ok(uneven.includes('el último precio evaluado es $30 (pediste hasta $39)
 assert.ok(uneven.includes('extremo del rango evaluado'), 'el óptimo en el último precio evaluado debe avisar de extremo');
 const interior = cli('sweep', '20', '100', '--step', '10', '--cost', '20');
 assert.ok(!interior.includes('extremo del rango'), 'un óptimo interior no debe avisar de extremo');
+
+// ---- Observed WTP data (calibration) ----
+// Engine: agents resample real responses, so PMF(price) ~ share of respondents with WTP >= price
+const SAMPLE = [10, 20, 30, 40, 50];
+const share = price => runAbsSimulation({ price, numAgents: 4000, seed: 1, wtpSamples: SAMPLE }).pmfScore;
+assert.ok(Math.abs(share(30) - 60) < 3, `PMF at $30 should be ~60% (3 of 5 respondents): ${share(30)}`);
+assert.strictEqual(share(10), 100);
+assert.strictEqual(share(51), 0);
+assert.ok(share(20) > share(30) && share(30) > share(40), 'PMF must fall as price rises');
+assert.strictEqual(sweepPrices({ minPrice: 10, maxPrice: 50, step: 10, runs: 100, wtpSamples: SAMPLE }).best.revenue.price, 30, 'revenue optimum of the sample is $30 (30 x 60%)');
+// With unit cost 25 the optimum moves up to $40 (15 x 40% = 6 vs 5 x 60% = 3)
+assert.strictEqual(sweepPrices({ minPrice: 10, maxPrice: 50, step: 10, runs: 100, wtpSamples: SAMPLE, unitCost: 25 }).best.profit.price, 40);
+assert.deepStrictEqual(quickValidate(30, 15, {}, { seed: 3, wtpSamples: SAMPLE }), quickValidate(30, 15, {}, { seed: 3, wtpSamples: SAMPLE }), 'reproducible with a seed');
+// Smoothing keeps results reproducible and valid, and stays monotone in price
+const smoothShare = price => runAbsSimulation({ price, numAgents: 4000, seed: 1, wtpSamples: SAMPLE, wtpSmoothing: true }).pmfScore;
+assert.ok(smoothShare(15) > smoothShare(35) && smoothShare(35) > smoothShare(60), 'smoothed PMF must fall as price rises');
+assert.ok(smoothShare(30) !== share(30), 'smoothing changes the curve');
+// Validation
+assert.throws(() => runAbsSimulation({ price: 30, wtpSamples: [1, 2, 3] }), RangeError, 'needs at least 5 values');
+assert.throws(() => runAbsSimulation({ price: 30, wtpSamples: [10, 20, 30, 40, -5] }), RangeError, 'only positive values');
+assert.throws(() => runAbsSimulation({ price: 30, wtpSamples: SAMPLE, wtpRange: [10, 50] }), TypeError, 'samples and range are exclusive');
+assert.throws(() => runAbsSimulation({ price: 30, wtpSamples: SAMPLE, persona: { wtpRange: [10, 50] } }), TypeError);
+const sum = summarizeWtp(SAMPLE);
+assert.deepStrictEqual([sum.n, sum.min, sum.median, sum.mean, sum.max], [5, 10, 30, 30, 50]);
+
+// Parser
+assert.deepStrictEqual(parseWtpCsv('5\n6\n7.5\n').values, [5, 6, 7.5]);
+assert.deepStrictEqual(parseWtpCsv('wtp\n5\n6\n').values, [5, 6], 'header detected');
+assert.deepStrictEqual(parseWtpCsv('\uFEFFwtp\r\n$5\r\n$ 6.50\r\n"7"\r\n').values, [5, 6.5, 7], 'BOM, CRLF, currency, quotes');
+assert.deepStrictEqual(parseWtpCsv('# comment\n\n5\n6\n').values, [5, 6], 'comments and blank lines');
+const multi = 'id,name,WTP,city\n1,Ana,10,X\n2,Bo,12.5,Y\n3,Cy,abc,Z\n4,Di,-3,W\n';
+const m = parseWtpCsv(multi);
+assert.deepStrictEqual([m.values, m.column, m.skipped], [[10, 12.5], 'WTP', 2], 'column named wtp is picked; bad rows are skipped and counted');
+assert.deepStrictEqual(parseWtpCsv('a;b\n1;10\n2;20\n', { column: 'b' }).values, [10, 20], 'semicolon + column by name');
+assert.deepStrictEqual(parseWtpCsv('a\tb\n1\t10\n2\t20\n', { column: 2 }).values, [10, 20], 'tab + column by index');
+assert.deepStrictEqual(parseWtpCsv('a;b\n1;1,200\n2;2,500\n', { column: 'b' }).values, [1200, 2500], 'thousands comma with ; delimiter');
+assert.throws(() => parseWtpCsv('a,b\n1,2\n'), /choose one with --wtp-col/);
+assert.throws(() => parseWtpCsv('a,b\n1,2\n', { column: 'zzz' }), /not found/);
+assert.throws(() => parseWtpCsv('1,2\n3,4\n', { column: 'x' }), /no header/);
+assert.throws(() => parseWtpCsv('a,b\n1,2\n', { column: 5 }), RangeError);
+assert.throws(() => parseWtpCsv(''), /no data/);
+assert.throws(() => parseWtpCsv('wtp\nabc\n'), /No positive numeric values/);
+
+// CLI with a data file
+{
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abs-wtp-'));
+  const file = path.join(dir, 'wtp.csv');
+  fs.writeFileSync(file, 'wtp\n' + [10, 20, 30, 40, 50, 25, 35, 45, 15, 30, 30, 20, 40, 50, 10, 35, 25, 45, 30, 20, 40].join('\n') + '\n');
+  const out = cli('sweep', '10', '50', '--step', '10', '--wtp-file', file, '--cost', '5');
+  assert.ok(out.includes('WTP observado') && out.includes('n=21'), 'sweep header should show observed WTP and n');
+  assert.ok(out.includes('Precio que maximiza la ganancia'));
+  assert.ok(cli('49', '--wtp-file', file, '--seed', '2').includes('WTP data:'));
+  const small = path.join(dir, 'small.csv');
+  fs.writeFileSync(small, '10\n20\n30\n40\n50\n');
+  assert.ok(cli('30', '--wtp-file', small, '--seed', '1').includes('Only 5 responses'), 'warns on small samples');
+  assert.ok(cli('30', '--wtp-file', small, '--smooth', '--seed', '1').includes('smoothed'));
+  const fails = (...a) => { try { cli(...a); return false; } catch (e) { return String(e.stderr); } };
+  assert.ok(String(fails('30', '--wtp-file', path.join(dir, 'nope.csv'))).includes('Cannot read'), 'missing file');
+  assert.ok(String(fails('30', '--wtp-file', file, '--wtp', '10,50')).includes('not both'), 'file and range are exclusive');
+  assert.ok(String(fails('30', '--smooth')).includes('require --wtp-file'));
+  assert.ok(String(fails('30', '--wtp-col', '2')).includes('require --wtp-file'));
+  const wide = path.join(dir, 'wide.csv');
+  fs.writeFileSync(wide, 'a,b\n1,10\n2,20\n3,30\n4,40\n5,50\n');
+  assert.ok(String(fails('30', '--wtp-file', wide)).includes('--wtp-col'), 'several columns need --wtp-col');
+  assert.ok(cli('30', '--wtp-file', wide, '--wtp-col', 'b', '--seed', '1').includes('column "b"'));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
