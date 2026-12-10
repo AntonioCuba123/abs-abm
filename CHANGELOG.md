@@ -10,6 +10,10 @@
 - `agentDetailLimit` option: return the real WTP, decision and (for segments) segment of every agent, not just the first 10.
 - Engine errors in the CLI are reported as a message instead of a stack trace.
 
+### Docs
+- Every README section now has its own animated GIF (26 in `docs/`), all in one dark style. The GIFs animate real engine numbers and real CLI output; the main one shows 150 agents reacting to the price.
+- `tools/gifs/`: the generator (`gather.js` collects the numbers, `make_gifs.py` draws them) and the SeeCode spec for the flow diagram, so the GIFs can be regenerated.
+
 ## 2.6.0
 
 ### New

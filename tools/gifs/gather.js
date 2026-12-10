@@ -1,0 +1,55 @@
+// Collects the REAL numbers the README GIFs animate, straight from the engine.
+// Usage: node tools/gifs/gather.js <out.json>
+const path = require('path');
+const fs = require('fs');
+const REPO = path.join(__dirname, '..', '..');
+const { runAbsSimulation: run, sweepPrices: sw } = require(path.join(REPO, 'src', 'simulation'));
+const { parseWtpCsv } = require(path.join(REPO, 'src', 'data'));
+
+const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.expectedRevenue, profit: p.expectedProfit, be: p.breakEvenUnits, buyers: p.expectedBuyers, net: p.expectedNetProfit, pbe: p.probBreakEven }));
+const code = d => d.map(a => a.decision === 'buy' ? 'b' : a.decision === 'maybe' ? 'm' : 'n').join('');
+const D = {};
+
+// 1) The crowd: 150 agents, evaluated at every integer price from 20 to 90
+const N = 150;
+const crowd = run({ price: 49, numAgents: N, seed: 5, agentDetailLimit: N });
+D.crowd = { wtp: crowd.agentDetails.map(a => a.wtp), byPrice: {} };
+for (let p = 20; p <= 90; p++) D.crowd.byPrice[p] = code(run({ price: p, numAgents: N, seed: 5, agentDetailLimit: N }).agentDetails);
+D.crowdCurve = pts(sw({ minPrice: 20, maxPrice: 90, step: 1, runs: 50, numAgents: N }));
+
+// 2) Cafe example and WTP sensitivity
+D.sens = [[6, 12], [5, 15], [4, 18]].map(w => { const r = sw({ minPrice: 4, maxPrice: 18, step: 1, unitCost: 3, wtpRange: w, runs: 100 }); return { wtp: w, best: r.best.profit.price, points: pts(r) }; });
+
+// 3) Unit cost moves the profit-optimal price, not the revenue-optimal one
+D.costs = [0, 10, 20, 30].map(c => { const r = sw({ minPrice: 20, maxPrice: 90, step: 2, unitCost: c, runs: 100 }); return { cost: c, best: r.best.profit.price, points: pts(r) }; });
+
+// 4) Sweep and fixed cost
+const s1 = sw({ minPrice: 20, maxPrice: 100, step: 10, unitCost: 20 });
+D.sweep = pts(s1); D.sweepBest = { rev: s1.best.revenue.price, profit: s1.best.profit.price };
+D.fixed = pts(sw({ minPrice: 30, maxPrice: 80, step: 10, unitCost: 20, fixedCost: 5000, marketSize: 1000 }));
+
+// 5) Spread: 300 cohorts of 30 agents vs 300 cohorts of 1000 agents
+D.spread30 = Array.from({ length: 300 }, (_, r) => run({ price: 49, numAgents: 30, seed: 100 + r }).pmfScore);
+D.spread1000 = Array.from({ length: 300 }, (_, r) => run({ price: 49, numAgents: 1000, seed: 100 + r }).pmfScore);
+
+// 6) Features and PMF reference
+const F = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
+D.features = [1, 2, 3, 4, 5].map(k => { let s = 0; for (let r = 0; r < 300; r++) s += run({ price: 49, numAgents: 30, seed: 1000 + r, featuresOffered: F.slice(0, k) }).pmfScore; return { k, pmf: s / 300 }; });
+D.pmfRef = [5, 44, 49, 79, 99].map(p => { let s = 0; for (let r = 0; r < 300; r++) s += run({ price: p, numAgents: 30, seed: 2000 + r }).pmfScore; return { price: p, pmf: s / 300 }; });
+
+// 7) Calibration from the sample survey
+const csv = parseWtpCsv(fs.readFileSync(path.join(REPO, 'examples', 'wtp-survey.csv'), 'utf8'));
+D.survey = csv.values;
+D.surveySweep = pts(sw({ minPrice: 4, maxPrice: 16, step: 1, unitCost: 3, wtpSamples: csv.values, runs: 100 }));
+
+// 8) Market shapes
+const draw = extra => run({ price: 40, numAgents: 3000, seed: 1, agentDetailLimit: 3000, ...extra }).agentDetails.map(a => ({ wtp: a.wtp, seg: a.segment }));
+D.mUniform = draw({ wtpRange: [20, 100] });
+D.mLognormal = draw({ wtpRange: [20, 100], wtpDistribution: 'lognormal' });
+D.mSegmented = draw({ wtpDistribution: 'segmented', segments: JSON.parse(fs.readFileSync(path.join(REPO, 'examples', 'market.json'), 'utf8')).segments });
+
+// 9) A handful of agents with every field (How it works)
+D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featuresOffered: ['Feature A', 'Feature B'] }).agentDetails;
+
+fs.writeFileSync(process.argv[2], JSON.stringify(D));
+console.log('ok', Object.keys(D).join(', '));

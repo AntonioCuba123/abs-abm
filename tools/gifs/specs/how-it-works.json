@@ -1,0 +1,102 @@
+{
+ "type": "flowchart",
+ "title": "From your assumptions to a price",
+ "eyebrow": "How it works",
+ "motion": "trace",
+ "size": "slide",
+ "nodes": [
+  {
+   "id": "in",
+   "label": "Your assumptions",
+   "sub": "WTP range, survey, segments",
+   "shape": "io",
+   "row": 0,
+   "col": 0
+  },
+  {
+   "id": "ag",
+   "label": "Synthetic agents",
+   "sub": "WTP, features, tolerance",
+   "row": 0,
+   "col": 1
+  },
+  {
+   "id": "dec",
+   "label": "Price fits?",
+   "shape": "decision",
+   "row": 0,
+   "col": 2
+  },
+  {
+   "id": "no",
+   "label": "No-buy / maybe",
+   "kind": "muted",
+   "row": 1,
+   "col": 2
+  },
+  {
+   "id": "buy",
+   "label": "Buy",
+   "row": 0,
+   "col": 3
+  },
+  {
+   "id": "met",
+   "label": "PMF, revenue, profit",
+   "sub": "P10 / P50 / P90",
+   "focal": true,
+   "row": 0,
+   "col": 4
+  },
+  {
+   "id": "best",
+   "label": "Best price",
+   "sub": "and break-even",
+   "shape": "terminal",
+   "row": 0,
+   "col": 5
+  }
+ ],
+ "edges": [
+  [
+   "in",
+   "ag",
+   "",
+   "primary"
+  ],
+  [
+   "ag",
+   "dec",
+   "",
+   "primary"
+  ],
+  [
+   "dec",
+   "buy",
+   "yes",
+   "primary"
+  ],
+  [
+   "dec",
+   "no",
+   "no"
+  ],
+  [
+   "buy",
+   "met",
+   "",
+   "primary"
+  ],
+  [
+   "no",
+   "met"
+  ],
+  [
+   "met",
+   "best",
+   "",
+   "primary"
+  ]
+ ],
+ "skin": "dark"
+}
