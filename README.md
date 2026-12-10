@@ -10,7 +10,7 @@ Price is the cheapest thing to change in theory and one of the most expensive to
 
 **abs-abm** lets you rehearse the market first. It is for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service). No dependencies, just Node.js.
 
-![60 synthetic customers turn green, amber or red as the price moves, while the revenue curve draws itself](docs/story-2-agents.gif)
+![150 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register](docs/story-2-agents.gif)
 
 ## Meet the agents
 
@@ -20,7 +20,7 @@ The simulation creates **synthetic customers**. Each one has a **willingness to 
 - 🟡 **Maybe**: slightly over their budget, or missing some features, but close.
 - 🔴 **No-buy**: too expensive, or too many features missing.
 
-The share of agents who buy is the **PMF Score**. Multiply by the price and you get **revenue**; subtract your costs and you get **profit**. Move the price and watch the market react: that is the animation above (60 agents, one real run of the engine, dots ordered by WTP). A single group of 60 is noisy, which is why the tool averages many groups and shows you the spread (P10/P50/P90).
+The share of agents who buy is the **PMF Score**. Multiply by the price and you get **revenue**; subtract your costs and you get **profit**. Move the price and watch the market react: that is the animation above (150 agents, one real run of the engine, each one evaluated at every price; the three cards follow individual agents). A single group of agents is noisy, which is why the tool averages many groups and shows you the spread (P10/P50/P90).
 
 ![Terminal running abs sweep with a unit cost, a fixed cost and a market size: a table of prices with buyers, profit, break-even units and the probability of recovering the investment](docs/story-3-run.gif)
 
@@ -31,6 +31,7 @@ The recording above is the real output of one command. From the terminal or as a
 - **Sweep prices** and find the best one for **revenue** and for **profit** (they are usually different): [`abs sweep`](#price-sweep-abs-sweep).
 - **Include your economics**: unit cost, fixed cost, market size, with **break-even units** and the **probability of recovering the investment**: [fixed costs](#fixed-costs-and-break-even---fixed-cost---market-size).
 - **See the spread**, not just an average: P10 / P50 / P90 across simulated groups of customers: [spread](#spread-p10--p50--p90---runs).
+- **Model a realistic market**: right-skewed WTP and customer segments: [lognormal and segments](#realistic-markets-lognormal-and-segments---distribution---config).
 - **Calibrate with your own survey answers** instead of an assumed range: [`--wtp-file`](#calibrate-with-your-real-data---wtp-file).
 - **Test which features matter**: [effect of features](#effect-of-features).
 - **Pipe the results** as `json` or `csv`, and get reproducible runs with `--seed`.
@@ -42,6 +43,8 @@ The recording above is the real output of one command. From the terminal or as a
 ---
 
 ## Installation
+
+![Terminal: clone the repository and run the tests](docs/install.gif)
 
 The package is **not published on npm yet**. Clone the repo:
 
@@ -56,6 +59,8 @@ Requires Node.js 14+ (uses `?.`).
 
 ### From the terminal
 
+![Terminal: evaluating a price of $49](docs/quickstart-terminal.gif)
+
 ```bash
 node src/cli.js 49                                   # price
 node src/cli.js 49 20                                # price and tolerance
@@ -66,6 +71,7 @@ node src/cli.js 49 --seed 42                         # reproducible result
 node src/cli.js sweep 20 100 --cost 20               # price curve and optimal price
 node src/cli.js 49 --runs 200 --cost 20 --seed 1     # P10/P50/P90 across 200 simulated cohorts
 node src/cli.js 49 --cost 20 --fixed-cost 5000 --market-size 1000   # break-even and net profit
+node src/cli.js --config examples/market.json        # market segments from a JSON file
 node src/cli.js sweep 20 100 --cost 20 --format csv  # machine-readable output (also json)
 ```
 
@@ -87,6 +93,8 @@ With `--cost 20` it adds the profit: `Expected profit per potential customer: $1
 With the same seed the result is always the same (e.g. `--seed 42` → `PMF Score: 46.67%`, `Buy: 14 of 30`).
 
 ### From code
+
+![Terminal: calling quickValidate from Node and reading the result](docs/quickstart-code.gif)
 
 ```js
 const { quickValidate, runAbsSimulation } = require('./src/simulation');
@@ -128,6 +136,8 @@ runAbsSimulation({
 
 ### Reproducible results
 
+![The same seed gives the same PMF; without a seed each run differs](docs/reproducible.gif)
+
 Without `seed`, each run uses `Math.random()` and the result changes. With `seed` (an integer) a seeded generator is used: the same seed gives exactly the same result, useful for comparing scenarios or documenting a case.
 
 ---
@@ -135,6 +145,8 @@ Without `seed`, each run uses `Math.random()` and the result changes. With `seed
 ## For your business: use cases
 
 ### The input that matters most: the WTP range
+
+![Profit curves for three WTP ranges with different best prices](docs/wtp-range.gif)
 
 The result depends mostly on **how much you believe your customers are willing to pay** (`--wtp MIN,MAX`). A practical way to set it: the price below which nobody would hesitate and the price above which almost nobody would buy (for example from what they pay today, what your competition charges, or what you have heard from customers).
 
@@ -168,6 +180,8 @@ If the optimum moves that much, **do not decide with the simulator**: use it to 
 
 ### What you can do with it
 
+![Discount case: more buyers but less profit per customer](docs/use-cases.gif)
+
 | Case | How | What it tells you |
 |---|---|---|
 | **Should I raise or lower the price?** | `abs sweep MIN MAX --wtp … --cost …` | How buyers, revenue and profit change, and where profit flattens |
@@ -179,6 +193,8 @@ If the optimum moves that much, **do not decide with the simulator**: use it to 
 | **Talk or teach about pricing** | Show the sweep in a meeting or workshop | A discussion with numbers on screen |
 
 ### Calibrate with your real data (`--wtp-file`)
+
+![Survey answers become a histogram and a demand curve](docs/calibrate.gif)
 
 If you asked your customers "what is the most you would pay for this?", use the answers instead of an assumed range. A CSV file with one number per line (or one column) is enough:
 
@@ -202,13 +218,69 @@ WTP data: examples/wtp-survey.csv · column "wtp" · n=40 · median $7.50 · 10t
 - **`examples/wtp-survey.csv` is synthetic** (40 made-up answers); replace it with your data.
 - Note: what people *say* they would pay usually exceeds what they actually pay. Use it to compare prices with each other, not as a sales forecast.
 
+### Realistic markets: lognormal and segments (`--distribution`, `--config`)
+
+![Uniform, lognormal and segmented WTP distributions](docs/markets.gif)
+
+A uniform WTP says every price in the range is equally common. Real markets are lumpier: most customers pay around a typical price, and a few pay much more. Two options make the simulated market look more like yours:
+
+- **`--distribution lognormal`**: right-skewed WTP. `--wtp MIN,MAX` is then read as the **5th and 95th percentiles** (so 90% of customers fall inside the range and a few sit far above it). Needs `MIN > 0`.
+- **Segments** (`--distribution segmented`, defined in a `--config` JSON file): groups with their own size and WTP range, for example *price-sensitive*, *standard* and *premium*. Each segment can also set its own `toleranceMultiplier`, `featuresNeeded` and `distribution`. Shares are normalized, so they do not have to add up to 1.
+
+`examples/market.json` (made-up numbers; replace them with what you know):
+
+```json
+{
+  "_comment": "Example market with three customer segments. The numbers are made up: replace them with what you know about your customers.",
+  "cost": 20,
+  "fixedCost": 5000,
+  "marketSize": 1000,
+  "sweep": { "min": 20, "max": 100, "step": 10 },
+  "segments": [
+    { "name": "price-sensitive", "share": 0.5,  "wtpRange": [10, 35] },
+    { "name": "standard",        "share": 0.35, "wtpRange": [30, 70] },
+    { "name": "premium",         "share": 0.15, "wtpRange": [60, 150], "toleranceMultiplier": 1.5 }
+  ]
+}
+```
+
+```bash
+node src/cli.js 49 --config examples/market.json --seed 1
+```
+
+```
+Price: $49
+Simulated WTP: segmented (3 segments)
+PMF Score: 30%
+Buy: 9 of 30 agents (maybe: 10, no-buy: 11)
+Quality Score: 63.51%
+By segment:
+  price-sensitive       50% of market · 0.0% buy
+  standard              35% of market · 36.4% buy
+  premium               15% of market · 100.0% buy
+Expected revenue per potential customer: $14.70
+Expected profit per potential customer: $8.70 (unit margin $29.00)
+Break-even: 173 units (unit margin $29.00, fixed cost $5,000.00)
+```
+
+- **`--config FILE.json`** accepts the same options as the flags (`price`, `tolerance`, `sweep: {min, max, step}`, `features`, `wtp`, `cost`, `fixedCost`, `marketSize`, `seed`, `runs`, `format`, `distribution`, ...). **Flags override the file**, and keys starting with `_` are ignored (use them for notes). Unknown keys are rejected so typos do not pass silently.
+- Single-price and sweep modes print a **per-segment breakdown**, which is often the real insight: here the premium segment keeps buying at any price while the price-sensitive one never does, so the demand curve has a plateau instead of falling smoothly.
+- In code: `wtpDistribution: 'lognormal' | 'segmented'` and `segments: [...]` work in `runAbsSimulation`, `quickValidate`, `runMonteCarlo` and `sweepPrices`; results include `segmentBreakdown`, and sweep points include `segments`.
+- Default stays `uniform`, so existing results do not change. These distributions are still **your assumptions**: sensitivity analysis applies here too.
+
 ### What the simulator does not do (yet)
+
+![Three limits: no sales data, no competition or capacity, relative results](docs/limits.gif)
 
 - **It does not use sales data**: it can be calibrated with survey answers (`--wtp-file`), but not with purchase history or experiments.
 - **It does not model** competition, repeat purchases or retention, seasonality or capacity limits (if you can only serve 40 customers, the real optimal price may be higher).
 - **It is relative**: it compares scenarios with each other; it does not predict absolute sales.
 
 ## How it works
+
+![Flow from assumptions to the best price, and a table of agents deciding](docs/how-it-works-flow.gif)
+
+![Flow from assumptions to the best price, and a table of agents deciding](docs/how-it-works.gif)
 
 Each agent has a WTP, a list of features they need and a tolerance. They compare these with your proposal:
 
@@ -221,6 +293,8 @@ Each agent has a WTP, a list of features they need and a tolerance. They compare
 
 ## What it returns
 
+![The fields of a result with real values](docs/returns.gif)
+
 | Field | Meaning |
 |---|---|
 | `pmfScore` | % of agents who buy (0–100) |
@@ -231,6 +305,8 @@ Each agent has a WTP, a list of features they need and a tolerance. They compare
 | `agentDetails` | detail of the first 10 agents |
 
 ## How to read the PMF Score
+
+![PMF at five prices with its reading](docs/pmf.gif)
 
 The PMF Score is the **% of agents who can afford your price** (and are not left without features). It falls as the price rises, so a high PMF at a very low price does **not** mean a good business: also compare the **expected revenue** (`price × PMF`).
 
@@ -255,6 +331,8 @@ With these defaults the expected revenue per agent peaks (and is almost flat) be
 
 ### Revenue, profit and optimal price
 
+![Profit curves for four unit costs and the revenue curve](docs/profit.gif)
+
 The result includes `expectedRevenue = price × buyers / agents` (per potential customer, whether they buy or not). If you give your unit cost (`unitCost` / `--cost`), it adds `expectedProfit = (price − cost) × buyers / agents`.
 
 Maximizing revenue and maximizing profit give **different prices**: the higher the cost, the more it pays to raise the price, because each sale you lose takes away more margin than you save. With the default values (WTP $30–$80), the price that gives the most profit, measured over 200 runs, is:
@@ -269,6 +347,8 @@ Maximizing revenue and maximizing profit give **different prices**: the higher t
 With a $20 cost, selling at $15 loses $5 per sale even if 100% buy: the CLI warns about it. These optima depend on the WTP range you assume (for this uniform range they equal ≈ `(max WTP + cost) / 2`), so use them to compare scenarios, not as a guaranteed price.
 
 ### Price sweep: `abs sweep`
+
+![Bars of profit by price with max revenue and max profit marked](docs/sweep.gif)
 
 Instead of trying prices one by one, sweep a range, average several runs per price and mark the optimum:
 
@@ -305,6 +385,8 @@ Spread at $50 (profit per potential customer): P10 $14.00 · P50 $18.00 · P90 $
 - In code: `sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, wtpRange, featuresOffered, persona })` returns `{ points, best, plateau }`.
 
 ### Fixed costs and break-even (`--fixed-cost`, `--market-size`)
+
+![Net profit by price with break-even units and probability of covering the fixed cost](docs/fixed-cost.gif)
 
 Unit cost tells you the margin per sale; a **fixed cost** (launch, rent, development) tells you how many sales you need to recover it:
 
@@ -359,6 +441,8 @@ Things worth knowing:
 
 ### Spread: P10 / P50 / P90 (`--runs`)
 
+![Distribution of PMF across 300 cohorts of 30 and of 1000 agents](docs/spread.gif)
+
 A single run of 30 agents is noisy. With `--runs N` the tool simulates N independent cohorts and reports the **mean** plus the **P10 / P50 / P90** band (pessimistic / median / optimistic):
 
 ```bash
@@ -391,9 +475,13 @@ The mean barely moves; the noise shrinks roughly with the square root of the age
 
 ### Output formats (`--format`)
 
+![Terminal: json and csv output](docs/formats.gif)
+
 `--format table` (default), `json` or `csv`. In `json`/`csv` mode stdout contains only data (notes and warnings go to stderr), so you can pipe it: `node src/cli.js sweep 20 100 --cost 20 --format csv > sweep.csv`.
 
 ### Effect of features
+
+![PMF by number of features offered](docs/features.gif)
 
 Average PMF at **$49** (WTP $30–$80, 300 runs) depending on the features you offer, with 50% minimum coverage:
 
@@ -409,12 +497,16 @@ Since the result is random, **run it several times**, use `--seed` or raise `num
 
 ### Model limitations
 
-- Agents are synthetic and independent; WTP follows a uniform distribution over the range you give (or the survey answers you provide).
+![The simplifications of the model](docs/model-limits.gif)
+
+- Agents are synthetic and independent; WTP follows the distribution you choose (uniform by default, lognormal, segments, or your survey answers).
 - Tolerance grows with the agent's WTP (those who pay more are more flexible).
 - Agents need features from the `Feature A` … `Feature E` catalog (or those in your `persona`); there are no real feature semantics.
 - It is a tool for exploring scenarios, not a substitute for talking to customers.
 
 ## Examples
+
+![Terminal: running the example scripts](docs/examples.gif)
 
 ```bash
 node examples/price-validation.js   # price validation
@@ -426,6 +518,8 @@ node test-heterogeneous.js          # heterogeneous user types (standalone scrip
 
 ## Tests
 
+![Terminal: npm test and what it guards](docs/tests.gif)
+
 ```bash
 npm test
 ```
@@ -433,5 +527,7 @@ npm test
 It checks the result shape; that the average PMF is around 60% at $50, 100% at $5 and ~0% at $99, and that it **never rises as the price rises** (averaging many runs so it does not depend on chance); that the same seed reproduces the result; that features affect the PMF (more features never lower it; requiring more coverage never raises it); that the WTP range is respected and validated; that `no-buy` grows with price; that `qualityScore` always stays between 0 and 100; that feature shuffling is uniform; that expected revenue and profit add up; that the optimal price rises with cost; that the sweep is reproducible and its PMF curve never rises with price; that survey data (CSV parsing, resampling, CLI) works; and that invalid inputs (`price`, `numAgents`, `tolerance`, `unitCost`) are rejected.
 
 ## License and conduct
+
+![MIT license and code of conduct](docs/license.gif)
 
 [MIT](https://opensource.org/licenses/MIT) · [Code of conduct](CODE_OF_CONDUCT.md)

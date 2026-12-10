@@ -130,6 +130,65 @@ function smoothingBandwidth(samples) {
   return 0.9 * spread * Math.pow(n, -0.2);
 }
 
+/** Standard normal draw (Box-Muller) from a [0,1) generator. */
+function normalDraw(rng) {
+  return Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+}
+
+const Z95 = 1.6448536269514722; // 95th percentile of the standard normal
+const DISTRIBUTIONS = ['uniform', 'lognormal', 'segmented'];
+
+function validateRange(range, label) {
+  if (!Array.isArray(range) || range.length !== 2 || !Number.isFinite(range[0]) || !Number.isFinite(range[1]) || range[0] < 0 || range[0] >= range[1]) {
+    throw new RangeError(`invalid ${label}: [${range}]. Must be [min, max] with 0 <= min < max`);
+  }
+}
+
+/**
+ * A WTP distribution over a [min, max] range.
+ *  - uniform:   every value in the range is equally likely
+ *  - lognormal: [min, max] are the 5th and 95th percentiles (right-skewed: a few customers pay much
+ *               more than most, like real prices); needs min > 0
+ * Returns { mean, draw(rng) }.
+ */
+function makeRangeDistribution(distribution, range, label) {
+  validateRange(range, label);
+  const [min, max] = range;
+  if (distribution === 'lognormal') {
+    if (!(min > 0)) throw new RangeError(`invalid ${label}: lognormal needs min > 0 (got ${min})`);
+    const mu = (Math.log(min) + Math.log(max)) / 2;
+    const sigma = (Math.log(max) - Math.log(min)) / (2 * Z95);
+    return { mean: Math.exp(mu + sigma * sigma / 2), draw: rng => Math.exp(mu + sigma * normalDraw(rng)) };
+  }
+  if (distribution === 'uniform') {
+    return { mean: (min + max) / 2, draw: rng => rng() * (max - min) + min };
+  }
+  throw new RangeError(`invalid distribution: ${distribution}. Must be one of: uniform, lognormal`);
+}
+
+/** Segments for the `segmented` distribution: normalized shares and one sub-distribution each. */
+function makeSegments(segments) {
+  if (!Array.isArray(segments) || segments.length === 0) {
+    throw new TypeError('segmented distribution needs a non-empty `segments` array');
+  }
+  const total = segments.reduce((a, g) => a + (Number.isFinite(g?.share) && g.share > 0 ? g.share : NaN), 0);
+  if (!Number.isFinite(total)) throw new RangeError('every segment needs a `share` greater than 0');
+  const names = segments.map((g, i) => (g?.name === undefined ? `segment ${i + 1}` : String(g.name)));
+  const dup = names.find((n, i) => names.indexOf(n) !== i);
+  if (dup !== undefined) throw new RangeError(`duplicate segment name: "${dup}". Each segment needs a unique name (results are reported by name)`);
+  return segments.map((g, i) => {
+    const name = names[i];
+    const dist = makeRangeDistribution(g.distribution ?? 'uniform', g.wtpRange, `segments[${i}].wtpRange`);
+    if (g.toleranceMultiplier !== undefined && !(g.toleranceMultiplier > 0)) {
+      throw new RangeError(`invalid segments[${i}].toleranceMultiplier: ${g.toleranceMultiplier}. Must be greater than 0`);
+    }
+    if (g.featuresNeeded !== undefined && !Array.isArray(g.featuresNeeded)) {
+      throw new TypeError(`segments[${i}].featuresNeeded must be an array of strings`);
+    }
+    return { name, share: g.share / total, dist, toleranceMultiplier: g.toleranceMultiplier, featuresNeeded: g.featuresNeeded };
+  });
+}
+
 const FEATURE_POOL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
 const DEFAULT_WTP_RANGE = [30, 80];
 
@@ -161,6 +220,9 @@ function shuffle(list, rng) {
  * @param {number} [config.seed] - Optional seed: with the same seed the result is identical across runs
  * @param {number[]} [config.wtpRange] - Rango de WTP [min, max]; tiene prioridad sobre persona.wtpRange
  * @param {number[]} [config.wtpSamples] - Observed WTP responses (>= 5 positive numbers). Agents resample from them instead of using a uniform range. Cannot be combined with wtpRange
+ * @param {string} [config.wtpDistribution='uniform'] - 'uniform' | 'lognormal' (wtpRange = 5th–95th percentile) | 'segmented' (needs `segments`)
+ * @param {object[]} [config.segments] - For 'segmented': [{ name, share, wtpRange, distribution?, toleranceMultiplier?, featuresNeeded? }]; shares are normalized
+ * @param {number} [config.agentDetailLimit=10] - How many agents to include in `agentDetails` (0 to numAgents)
  * @param {boolean} [config.wtpSmoothing=false] - With wtpSamples: add kernel noise (Silverman bandwidth) for a smoother demand curve on small samples
  * @param {number[]} [config.persona.wtpRange=[30, 80]] - WTP (Willingness to Pay) range of your ICP
  * @param {Array} [config.persona.featuresNeeded] - Features your ICP must have
@@ -180,32 +242,43 @@ function runAbsSimulation(config = {}) {
   const unitCost = config.unitCost;
   const { fixedCost, marketSize } = config;
   validateBusiness(fixedCost, marketSize);
+  const agentDetailLimit = config.agentDetailLimit ?? 10;
+  if (!Number.isInteger(agentDetailLimit) || agentDetailLimit < 0) {
+    throw new RangeError(`invalid agentDetailLimit: ${agentDetailLimit}. Must be an integer >= 0`);
+  }
   if (unitCost !== undefined && (!Number.isFinite(unitCost) || unitCost < 0)) {
     throw new RangeError(`invalid unitCost: ${unitCost}. Must be a number >= 0`);
   }
-  // WTP source: observed samples (real data) or a uniform range.
+  // WTP source: observed samples (real data), a segmented market, or a range distribution.
   // Range priority: config.wtpRange > persona.wtpRange (ICP) > default SaaS B2C range.
   const wtpSamples = config.wtpSamples;
   const wtpSmoothing = config.wtpSmoothing === true;
+  const distribution = config.wtpDistribution ?? 'uniform';
+  if (!DISTRIBUTIONS.includes(distribution)) {
+    throw new RangeError(`invalid wtpDistribution: ${distribution}. Must be one of: ${DISTRIBUTIONS.join(', ')}`);
+  }
+  const explicitRange = config.wtpRange !== undefined || config.persona?.wtpRange !== undefined;
   let wtpRange;
-  let wtpMin;
-  let wtpMax;
+  let rangeDist;
+  let segmentDefs;
   let meanWtp;
   let bandwidth = 0;
   if (wtpSamples !== undefined) {
-    if (config.wtpRange !== undefined || config.persona?.wtpRange !== undefined) {
-      throw new TypeError('Use either wtpSamples (observed data) or wtpRange (assumed range), not both');
+    if (explicitRange || config.segments !== undefined || distribution !== 'uniform') {
+      throw new TypeError('Use either wtpSamples (observed data) or wtpRange / wtpDistribution / segments (assumed), not both');
     }
     const summary = summarizeWtp(wtpSamples);
     meanWtp = summary.mean;
     if (wtpSmoothing) bandwidth = smoothingBandwidth(wtpSamples);
+  } else if (distribution === 'segmented') {
+    if (explicitRange) throw new TypeError("wtpDistribution 'segmented' takes each segment's own wtpRange, not a global wtpRange");
+    segmentDefs = makeSegments(config.segments);
+    meanWtp = segmentDefs.reduce((acc, g) => acc + g.share * g.dist.mean, 0);
   } else {
+    if (config.segments !== undefined) throw new TypeError("`segments` needs wtpDistribution: 'segmented'");
     wtpRange = config.wtpRange || config.persona?.wtpRange || DEFAULT_WTP_RANGE;
-    [wtpMin, wtpMax] = wtpRange;
-    if (!Number.isFinite(wtpMin) || !Number.isFinite(wtpMax) || wtpMin < 0 || wtpMin >= wtpMax) {
-      throw new RangeError(`invalid wtpRange: [${wtpRange}]. Must be [min, max] with 0 <= min < max`);
-    }
-    meanWtp = (wtpMin + wtpMax) / 2;
+    rangeDist = makeRangeDistribution(distribution, wtpRange, 'wtpRange');
+    meanWtp = rangeDist.mean;
   }
 
   if (!Number.isFinite(minFeatureCoverage) || minFeatureCoverage < 0 || minFeatureCoverage > 1) {
@@ -223,23 +296,29 @@ function runAbsSimulation(config = {}) {
   const agents = [];
 
   for (let i = 0; i < numAgents; i++) {
-    // Random WTP within the segment's range
+    // Random WTP from the chosen source (and the segment it belongs to, if segmented)
     let wtp;
+    let seg;
     if (wtpSamples !== undefined) {
       // Bootstrap: resample a real response; optionally smooth with Gaussian kernel noise
       wtp = wtpSamples[Math.floor(rng() * wtpSamples.length)];
       if (bandwidth > 0) {
-        const z = Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng()); // Box-Muller
-        wtp = Math.max(wtp + bandwidth * z, meanWtp * 0.01);
+        wtp = Math.max(wtp + bandwidth * normalDraw(rng), meanWtp * 0.01);
       }
+    } else if (segmentDefs) {
+      let u = rng();
+      seg = segmentDefs[segmentDefs.length - 1];
+      for (const g of segmentDefs) { if (u < g.share) { seg = g; break; } u -= g.share; }
+      wtp = seg.dist.draw(rng);
     } else {
-      wtp = rng() * (wtpMax - wtpMin) + wtpMin;
+      wtp = rangeDist.draw(rng);
     }
 
     // Features needed: the ICP's if any; otherwise 2-4 random ones from the catalog
     let featuresNeeded;
-    if (personaFeatures && personaFeatures.length > 0) {
-      featuresNeeded = [...personaFeatures];
+    const needed = seg?.featuresNeeded ?? personaFeatures;
+    if (needed && needed.length > 0) {
+      featuresNeeded = [...needed];
       // If the ICP defines few features, they are completed with others from the catalog
       if (featuresNeeded.length < 2 + Math.floor(rng() * 3)) {
         const shuffled = shuffle(FEATURE_POOL, rng);
@@ -256,9 +335,11 @@ function runAbsSimulation(config = {}) {
 
     // Tolerance proportional to WTP, multiplied by the persona's multiplier
     // This allows tuning price sensitivity per customer segment
-    const toleranceAgent = tolerance * (wtp / meanWtp) * toleranceMultiplier;
+    const toleranceAgent = tolerance * (wtp / meanWtp) * (seg?.toleranceMultiplier ?? toleranceMultiplier);
 
-    agents.push(new UserAgent(i, wtp, featuresNeeded, toleranceAgent));
+    const agent = new UserAgent(i, wtp, featuresNeeded, toleranceAgent);
+    if (seg) agent.segment = seg.name;
+    agents.push(agent);
   }
 
   // 2. EVALUATION: each agent evaluates the proposal
@@ -287,6 +368,20 @@ function runAbsSimulation(config = {}) {
     }
   }
   
+  // Per-segment outcome (segmented markets only)
+  let segmentBreakdown;
+  if (segmentDefs) {
+    segmentBreakdown = segmentDefs.map(g => {
+      const mine = agents.filter(a => a.segment === g.name);
+      const buy = mine.filter(a => a.decision === 'buy').length;
+      const maybe = mine.filter(a => a.decision === 'maybe').length;
+      return {
+        name: g.name, share: Math.round(g.share * 10000) / 10000, agents: mine.length, buyCount: buy, maybeCount: maybe,
+        noBuyCount: mine.length - buy - maybe, pmfScore: mine.length ? Math.round(buy / mine.length * 10000) / 100 : 0
+      };
+    });
+  }
+
   // 3. PMF METRICS CALCULATION using abs
   const avgPriceDeviation = totalAbsPriceDeviation / numAgents;
   const avgFeaturesDeviation = totalAbsFeaturesDeviation / numAgents;
@@ -317,14 +412,17 @@ function runAbsSimulation(config = {}) {
     expectedRevenue: Math.round(expectedRevenue * 100) / 100,
     ...(expectedProfit !== undefined && { expectedProfit: Math.round(expectedProfit * 100) / 100 }),
     ...computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate: buyCount / numAgents }),
+    ...(segmentDefs && { segmentBreakdown }),
     buyCount,
     maybeCount,
     noBuyCount,
     totalAgents: numAgents,
     // Per-agent detail for debugging
-    agentDetails: agents.slice(0, 10).map(a => ({
+    agentDetails: agents.slice(0, agentDetailLimit).map(a => ({
       id: a.id,
       wtp: a.wtp,
+      ...(a.segment !== undefined && { segment: a.segment }),
+      featuresNeeded: a.featuresNeeded,
       decision: a.decision,
       priceDeviation: a.priceDeviation,
       featuresDeviation: a.featuresDeviation,
@@ -350,6 +448,8 @@ function runAbsSimulation(config = {}) {
  * @param {number[]} [options.wtpSamples] - Observed WTP responses (see runAbsSimulation)
  * @param {number} [options.numAgents=30] - Agents to simulate (integer >= 1)
  * @param {boolean} [options.wtpSmoothing] - Smooth the observed WTP distribution
+ * @param {string} [options.wtpDistribution] - 'uniform' | 'lognormal' | 'segmented'
+ * @param {object[]} [options.segments] - Segments for 'segmented' (see runAbsSimulation)
  * @param {number} [options.seed] - Seed for reproducible results
  * @returns {object} Instant PMF result with per-persona targeting analysis
  */
@@ -363,6 +463,8 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     marketSize: options.marketSize,
     wtpSamples: options.wtpSamples,
     wtpSmoothing: options.wtpSmoothing,
+    wtpDistribution: options.wtpDistribution,
+    segments: options.segments,
     numAgents: options.numAgents ?? 30, // 30 by default: fast, but noisy; raise it for steadier results
     tolerance: tolerance,
     persona: persona,
@@ -516,10 +618,17 @@ function sweepPrices(options = {}) {
   for (let i = 0; i < count; i++) {
     const price = Number((minPrice + i * step).toFixed(priceDecimals));
     let buys = 0;
+    const segTotals = new Map(); // segment name -> { buys, agents } over all runs
     const rates = []; // per-run fraction of agents who buy (one value per simulated cohort)
     for (let r = 0; r < runs; r++) {
-      const buyers = runAbsSimulation({ ...simConfig, price, numAgents, seed: seed + r }).buyCount;
+      const run = runAbsSimulation({ ...simConfig, price, numAgents, seed: seed + r });
+      const buyers = run.buyCount;
       buys += buyers;
+      for (const g of run.segmentBreakdown ?? []) {
+        const acc = segTotals.get(g.name) ?? { buys: 0, agents: 0 };
+        acc.buys += g.buyCount; acc.agents += g.agents;
+        segTotals.set(g.name, acc);
+      }
       rates.push(buyers / numAgents);
     }
     const buyRate = buys / (runs * numAgents); // fraction of agents who buy, averaged over runs
@@ -534,6 +643,7 @@ function sweepPrices(options = {}) {
       range.expectedProfit = spread(rates.map(x => (price - unitCost) * x), sig);
     }
     point.range = range;
+    if (segTotals.size) point.segments = [...segTotals].map(([name, v]) => ({ name, pmfScore: round2(v.agents ? v.buys / v.agents * 100 : 0) }));
     Object.assign(point, computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate }));
     if (point.expectedNetProfit !== undefined) {
       // share of simulated cohorts in which the fixed cost is covered

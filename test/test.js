@@ -404,6 +404,97 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   }
 }
 
+// ---- Realistic markets: lognormal and segments ----
+{
+  const pmfAt = (price, extra) => runAbsSimulation({ price, numAgents: 20000, seed: 1, ...extra }).pmfScore;
+  const LN = { wtpDistribution: 'lognormal', wtpRange: [20, 100] };
+  assert.ok(Math.abs(pmfAt(20, LN) - 95) < 2, `lognormal: 95% of customers are above the 5th percentile ($20): ${pmfAt(20, LN)}`);
+  assert.ok(Math.abs(pmfAt(100, LN) - 5) < 2, `lognormal: 5% are above the 95th percentile ($100): ${pmfAt(100, LN)}`);
+  assert.ok(Math.abs(pmfAt(Math.sqrt(20 * 100), LN) - 50) < 2, 'the median of a lognormal is the geometric mean of P5 and P95');
+  assert.ok(pmfAt(60, LN) < pmfAt(60, { wtpRange: [20, 100] }), 'right skew: fewer customers sit above the arithmetic middle than in a uniform market');
+  assert.strictEqual(pmfAt(49, { wtpDistribution: 'uniform', wtpRange: [30, 80] }), pmfAt(49, { wtpRange: [30, 80] }), "'uniform' is the default");
+
+  const SEG = [
+    { name: 'price-sensitive', share: 0.5, wtpRange: [10, 30] },
+    { name: 'standard', share: 0.35, wtpRange: [25, 60] },
+    { name: 'premium', share: 0.15, wtpRange: [60, 150] }
+  ];
+  const seg = runAbsSimulation({ price: 40, numAgents: 4000, seed: 1, wtpDistribution: 'segmented', segments: SEG });
+  const by = Object.fromEntries(seg.segmentBreakdown.map(g => [g.name, g]));
+  assert.strictEqual(seg.segmentBreakdown.reduce((a, g) => a + g.agents, 0), 4000, 'segments partition the agents');
+  assert.ok(Math.abs(by['price-sensitive'].agents / 4000 - 0.5) < 0.03 && Math.abs(by.premium.agents / 4000 - 0.15) < 0.03, 'segment sizes follow the shares');
+  assert.strictEqual(by['price-sensitive'].pmfScore, 0, 'WTP <= $30 never buys at $40');
+  assert.strictEqual(by.premium.pmfScore, 100, 'WTP >= $60 always buys at $40');
+  assert.ok(Math.abs(by.standard.pmfScore - 100 * (60 - 40) / (60 - 25)) < 4, `standard buys ~57%: ${by.standard.pmfScore}`);
+  assert.strictEqual(seg.segmentBreakdown.reduce((a, g) => a + g.buyCount, 0), seg.buyCount, 'segment buyers add up to the total');
+  const normalized = runAbsSimulation({ price: 40, numAgents: 10, seed: 1, wtpDistribution: 'segmented', segments: SEG.map((g, i) => ({ ...g, share: [2, 1, 1][i] })) });
+  assert.deepStrictEqual(normalized.segmentBreakdown.map(g => g.share), [0.5, 0.25, 0.25], 'shares are normalized');
+  assert.deepStrictEqual(runAbsSimulation({ price: 40, numAgents: 50, seed: 4, wtpDistribution: 'segmented', segments: SEG }),
+    runAbsSimulation({ price: 40, numAgents: 50, seed: 4, wtpDistribution: 'segmented', segments: SEG }), 'segmented runs are reproducible');
+  // Per-segment features: a segment that needs Feature A only buys if you offer it
+  const featSeg = [{ name: 'a-fans', share: 1, wtpRange: [60, 100], featuresNeeded: ['Feature A'] }];
+  const needsA = f => runAbsSimulation({ price: 30, numAgents: 200, seed: 1, wtpDistribution: 'segmented', segments: featSeg, featuresOffered: f }).pmfScore;
+  // (the engine pads a segment's features with random catalog ones, so A alone does not satisfy everyone)
+  assert.ok(needsA(['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E']) > 90, 'offering the whole catalog satisfies the segment');
+  assert.ok(needsA(['Feature A']) > needsA(['Feature E']), 'the segment always needs Feature A, so offering it covers more than offering E');
+  // Sweeps and Monte Carlo carry the segments through
+  const swSeg = sweepPrices({ minPrice: 20, maxPrice: 60, step: 20, runs: 10, wtpDistribution: 'segmented', segments: SEG });
+  assert.ok(swSeg.points.every(p => p.segments.length === 3 && p.segments.every(g => g.pmfScore >= 0 && g.pmfScore <= 100)));
+  assert.ok(swSeg.points[0].segments.find(g => g.name === 'premium').pmfScore >= swSeg.points[2].segments.find(g => g.name === 'premium').pmfScore, 'each segment demand falls with price');
+  assert.ok(runMonteCarlo({ price: 40, runs: 5, seed: 1, wtpDistribution: 'segmented', segments: SEG }).pmfScore.mean >= 0);
+  for (const bad of [
+    { wtpDistribution: 'zipf' }, { wtpDistribution: 'segmented' }, { wtpDistribution: 'segmented', segments: [] },
+    { wtpDistribution: 'segmented', segments: [{ share: 1, wtpRange: [10, 5] }] },
+    { wtpDistribution: 'segmented', segments: [{ wtpRange: [1, 2] }] },
+    { wtpDistribution: 'segmented', segments: [{ share: -1, wtpRange: [1, 2] }] },
+    { wtpDistribution: 'segmented', segments: [{ share: 1, wtpRange: [1, 2], toleranceMultiplier: 0 }] },
+    { wtpDistribution: 'segmented', segments: SEG, wtpRange: [1, 2] },
+    { wtpDistribution: 'segmented', segments: [{ name: 'same', share: 1, wtpRange: [10, 20] }, { name: 'same', share: 1, wtpRange: [60, 80] }] },
+    { segments: SEG },
+    { wtpDistribution: 'lognormal', wtpRange: [0, 10] },
+    { wtpSamples: [1, 2, 3, 4, 5], wtpDistribution: 'lognormal' },
+    { agentDetailLimit: -1 }, { agentDetailLimit: 1.5 }
+  ]) {
+    assert.throws(() => runAbsSimulation({ price: 10, ...bad }), e => e instanceof RangeError || e instanceof TypeError, `should reject ${JSON.stringify(bad).slice(0, 80)}`);
+  }
+  // agentDetailLimit exposes every agent's real WTP and decision (used by the README animations)
+  const all = runAbsSimulation({ price: 49, numAgents: 40, seed: 2, agentDetailLimit: 40 });
+  assert.strictEqual(all.agentDetails.length, 40);
+  assert.strictEqual(all.agentDetails.filter(a => a.decision === 'buy').length, all.buyCount);
+  assert.ok(all.agentDetails.every(a => (a.decision === 'buy') === (a.wtp >= 49)), 'price-only market: buy iff WTP >= price');
+  assert.strictEqual(runAbsSimulation({ price: 49, numAgents: 40, seed: 2 }).agentDetails.length, 10, 'default stays 10');
+
+  // CLI: --distribution and --config
+  const fs2 = require('fs'), os2 = require('os'), path2 = require('path');
+  const dir2 = fs2.mkdtempSync(path2.join(os2.tmpdir(), 'abs-cfg-'));
+  const write = (name, obj) => { const f = path2.join(dir2, name); fs2.writeFileSync(f, JSON.stringify(obj)); return f; };
+  const market = write('market.json', { cost: 20, seed: 1, segments: SEG });
+  const single = cli('49', '--config', market);
+  assert.ok(single.includes('Simulated WTP: segmented (3 segments)') && single.includes('By segment:') && single.includes('premium'), single);
+  const cfgSweep = write('sweep.json', { cost: 20, sweep: { min: 20, max: 60, step: 20 }, segments: SEG });
+  const sweepOut2 = cli('--config', cfgSweep);
+  assert.ok(sweepOut2.includes('Price sweep $20–$60 · 3 prices') && sweepOut2.includes('By segment at $'), 'sweep from config, with a per-segment breakdown');
+  const cfgPrice = write('price.json', { price: 49, features: ['Feature A', 'Feature B'], seed: 3 });
+  assert.ok(cli('--config', cfgPrice).includes('Features: Feature A, Feature B'), 'price and features from config');
+  assert.ok(cli('--config', write('over.json', { price: 49, cost: 20, seed: 1 }), '--cost', '30').includes('unit margin $19.00'), 'flags override the config');
+  const note = write('note.json', { _comment: 'hello', price: 49, seed: 1 });
+  assert.ok(cli('--config', note).includes('PMF Score:'), 'keys starting with _ are notes');
+  assert.ok(cli('49', '--distribution', 'lognormal', '--wtp', '20,100', '--seed', '1').includes('Simulated WTP: lognormal P5–P95 $20–$100'));
+  const tf = (...a) => { try { cli(...a); return false; } catch (e) { return String(e.stderr); } };
+  assert.ok(String(tf('49', '--distribution', 'segmented')).includes('needs a "segments" array'));
+  assert.ok(String(tf('49', '--distribution', 'zipf')).includes('--distribution must be'));
+  assert.ok(String(tf('49', '--config', path2.join(dir2, 'nope.json'))).includes('Cannot read config'));
+  assert.ok(String(tf('49', '--config', write('bad.json', { bogus: 1 }))).includes('unknown key "bogus"'));
+  assert.ok(String(tf('49', '--config', market, '--wtp', '1,2')).includes('cannot be combined with segments'));
+  assert.ok(String(tf('49', '--distribution', 'lognormal', '--wtp', '0,10')).includes('lognormal needs min > 0'), 'engine errors are reported cleanly, not as a stack trace');
+  // Review findings (Codex, #10)
+  assert.ok(cli('--config', write('agents.json', { price: 49, agents: 80, seed: 1 })).includes('of 80 agents'), 'agents in the config');
+  const tolCfg = write('tol.json', { price: 70, tolerance: 100, seed: 1 });
+  assert.strictEqual(cli('--config', tolCfg), cli('70', '--config', tolCfg), 'the config tolerance still applies when only the price is given on the command line');
+  assert.ok(cli('70', '5', '--config', tolCfg) !== cli('70', '--config', tolCfg), 'an explicit tolerance wins over the config');
+  fs2.rmSync(dir2, { recursive: true, force: true });
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;
