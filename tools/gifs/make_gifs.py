@@ -749,12 +749,28 @@ def s_weighted(d, t):
         d.text((x0 + w + 12 if w < 560 else x0 + w - 110, y + 8), f"{r['pmf']:.0f}%", font=f_mono_b, fill=fade(STRONG if w >= 560 else cols[k], a))
     caption(d, t, 7.6, "Weights say how much a feature counts; a must-have is a deal-breaker whatever the price.", MUTED, y=640)
 
+def s_ltv(d, t):
+    head(d, t, "A customer is worth more than one payment", "LTV at $29, cost $6, CAC $80, 12 months")
+    rows = D["ltv"]; x0, x1 = 330, 840; y0 = 175; top = max(r["ltv"] for r in rows) * 1.05
+    for k, r in enumerate(rows):
+        t0 = 0.5 + k * 1.2
+        if t < t0: break
+        a = prog(t, t0, 0.4); y = y0 + k * 86
+        col = GRN if r["ratio"] >= 3 else (RED if r["ratio"] < 2 else MUTED)
+        d.text((80, y + 8), f"churn {r['churn'] * 100:.0f}% a month", font=f_small, fill=fade(STRONG, a))
+        d.rounded_rectangle([x0, y, x1, y + 44], radius=10, fill=fade((38, 38, 38), a))
+        w = (x1 - x0) * r["ltv"] / top * prog(t, t0 + 0.1, 0.9)
+        if w > 4: d.rounded_rectangle([x0, y, x0 + w, y + 44], radius=10, fill=fade(col, a))
+        d.text((x1 + 18, y + 2), f"${r['ltv']:.0f}", font=f_mono_b, fill=fade(col, a))
+        d.text((x1 + 18, y + 26), f"LTV/CAC {r['ratio']:.1f} · {r['payback']} mo payback", font=f_small, fill=fade(SOFT, a))
+    caption(d, t, 6.5, "The same price looks very different once you count how long people stay.", MUTED, y=640)
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

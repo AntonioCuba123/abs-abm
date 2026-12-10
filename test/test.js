@@ -848,6 +848,73 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   fs6.rmSync(dir6, { recursive: true, force: true });
 }
 
+// ---- Retention and lifetime value ----
+{
+  const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b)), `${m}: ${a} vs ${b}`);
+  const { computeLifetime } = require('../src/simulation');
+  // Closed forms: margin x sum of (survive / (1 + discount))^t
+  let lt = computeLifetime({ price: 20, unitCost: 5, life: { churn: 0.1, horizon: 12, discount: 0, cac: 30 }, buyRate: 0.5, marketSize: 1000, fixedCost: 2000 });
+  near(lt.ltv, 15 * (1 - Math.pow(0.9, 12)) / 0.1, 'ltv');
+  near(lt.expectedMonths, Math.round((1 - Math.pow(0.9, 12)) / 0.1 * 100) / 100, 'expected months');
+  assert.strictEqual(lt.paybackMonths, 3, 'margins 15, 28.5, 40.65: covers a CAC of 30 in month 3');
+  near(lt.profitPerBuyer, lt.ltv - 30, 'profit per buyer'); near(lt.profitPerCustomer, 0.5 * (lt.ltv - 30), 'profit per customer');
+  near(lt.netProfit, 1000 * 0.5 * (lt.ltv - 30) - 2000, 'net profit'); assert.strictEqual(lt.breaksEven, true);
+  near(lt.ltvToCac, lt.ltv / 30, 'ltv/cac');
+  lt = computeLifetime({ price: 10, life: { churn: 0, horizon: 3, discount: 0.1 }, buyRate: 1 });
+  near(lt.ltv, 10 * (1 + 1 / 1.1 + 1 / 1.21), 'discounted ltv without churn'); assert.ok(!('ltvToCac' in lt) && !('paybackMonths' in lt));
+  assert.strictEqual(computeLifetime({ price: 20, life: { churn: 0, horizon: 6, discount: 0 }, buyRate: 1 }).ltv, 120, 'no churn: price x horizon');
+  assert.strictEqual(computeLifetime({ price: 20, life: { churn: 1, horizon: 12, discount: 0 }, buyRate: 1 }).ltv, 20, 'everyone leaves after the first payment');
+  assert.strictEqual(computeLifetime({ price: 20, unitCost: 25, life: { churn: 0.1, horizon: 12, discount: 0, cac: 10 }, buyRate: 1 }).paybackMonths, null, 'a negative margin never pays back');
+  assert.strictEqual(computeLifetime({ price: 20, life: { churn: 0.1, horizon: 12, discount: 0, cac: 0 }, buyRate: 1 }).ltvToCac, null);
+  assert.strictEqual(computeLifetime({ price: 20, life: { churn: 0.1, horizon: 2, discount: 0, cac: 500 }, buyRate: 1 }).paybackMonths, null, 'not within the horizon');
+
+  const base = { price: 49, numAgents: 5000, seed: 1, wtpRange: [30, 80], unitCost: 10 };
+  const off = runAbsSimulation(base), on = runAbsSimulation({ ...base, churn: 0.08, cac: 60, marketSize: 1000, fixedCost: 5000 });
+  assert.ok(!('lifetime' in off), 'nothing changes without churn');
+  assert.deepStrictEqual({ ...on, lifetime: undefined, expectedBuyers: undefined, expectedNetProfit: undefined, breaksEven: undefined, breakEvenUnits: undefined }, { ...off, lifetime: undefined, expectedBuyers: undefined, expectedNetProfit: undefined, breaksEven: undefined, breakEvenUnits: undefined }, 'the single-purchase results are untouched');
+  assert.strictEqual(on.lifetime.horizon, 12); assert.strictEqual(on.lifetime.discount, 0); assert.strictEqual(on.lifetime.cac, 60);
+  near(on.lifetime.profitPerCustomer, (on.buyCount / on.totalAgents) * (on.lifetime.ltv - 60), 'profit per customer follows the buy rate');
+  // Lower churn, longer horizon, lower discount all raise the LTV
+  const v = o => runAbsSimulation({ ...base, ...o }).lifetime.ltv;
+  assert.ok(v({ churn: 0.02 }) > v({ churn: 0.1 }) && v({ churn: 0.1, horizon: 24 }) > v({ churn: 0.1, horizon: 12 }) && v({ churn: 0.1, discount: 0.02 }) < v({ churn: 0.1 }));
+  // Without a unit cost the value is revenue
+  near(runAbsSimulation({ price: 49, numAgents: 100, seed: 1, churn: 0 }).lifetime.ltv, 49 * 12, 'revenue LTV');
+  // Helpers
+  assert.ok(quickValidate(49, 15, {}, { seed: 1, numAgents: 300, churn: 0.1 }).lifetime.ltv > 0);
+  const mc = runMonteCarlo({ ...base, runs: 20, numAgents: 100, churn: 0.1, cac: 50, marketSize: 1000, fixedCost: 1000 });
+  assert.ok(mc.lifetime.profitPerCustomer.p10 <= mc.lifetime.profitPerCustomer.p90 && mc.lifetime.probBreakEven >= 0 && mc.lifetime.netProfit.mean !== undefined);
+  assert.ok(!('lifetime' in runMonteCarlo({ ...base, runs: 5, numAgents: 50 })));
+  const sw = sweepPrices({ minPrice: 20, maxPrice: 80, step: 20, runs: 10, numAgents: 100, seed: 1, unitCost: 10, churn: 0.1, cac: 40 });
+  assert.ok(sw.points.every(p => p.lifetime && p.lifetime.range.profitPerCustomer.p10 <= p.lifetime.range.profitPerCustomer.p90));
+  assert.ok(sw.points.includes(sw.best.lifetime) && sw.points.every(p => p.lifetime.profitPerCustomer <= sw.best.lifetime.lifetime.profitPerCustomer));
+  assert.ok(!('lifetime' in sweepPrices({ minPrice: 20, maxPrice: 80, step: 20, runs: 5, numAgents: 50, seed: 1 }).best));
+  // Validation
+  for (const bad of [{ churn: -0.1 }, { churn: 1.5 }, { churn: NaN }, { churn: 0.1, horizon: 0 }, { churn: 0.1, horizon: 2.5 }, { churn: 0.1, horizon: 601 }, { churn: 0.1, discount: -0.1 }, { churn: 0.1, cac: -1 }]) {
+    assert.throws(() => runAbsSimulation({ ...base, ...bad }), RangeError, `should reject ${JSON.stringify(bad)}`);
+  }
+  for (const bad of [{ horizon: 6 }, { discount: 0.1 }, { cac: 5 }]) assert.throws(() => runAbsSimulation({ ...base, ...bad }), /need churn/);
+
+  // CLI
+  const out7 = cli('29', '--seed', '1', '--agents', '500', '--cost', '6', '--churn', '0.05', '--cac', '80');
+  assert.ok(out7.includes('Lifetime (churn 5% a month, 12 months)') && out7.includes('LTV/CAC') && out7.includes('pays back in'), out7);
+  assert.ok(!cli('29', '--seed', '1', '--agents', '500').includes('Lifetime'), 'nothing changes without --churn');
+  assert.ok(cli('29', '--seed', '1', '--agents', '100', '--runs', '10', '--cost', '6', '--churn', '0.05').includes('over the horizon'));
+  assert.ok(cli('sweep', '10', '60', '--step', '10', '--runs', '5', '--agents', '50', '--churn', '0.05', '--cac', '80').includes('maximizes lifetime profit'));
+  assert.ok(cli('29', '--seed', '1', '--agents', '100', '--churn', '0.05', '--format', 'csv').split('\n')[0].endsWith('ltv,lifetime_profit_per_customer'));
+  assert.ok(cli('29', '--seed', '1', '--agents', '100', '--churn', '0.05', '--format', 'json').includes('"lifetime"'));
+  const failsL = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(failsL('29', '--cac', '10').includes('need --churn'));
+  assert.ok(failsL('29', '--churn', '1.5').includes('between 0 and 1'));
+  assert.ok(failsL('29', '--churn', '0.1', '--horizon', '2.5').includes('--horizon must be an integer'));
+  assert.ok(failsL('29', '--churn', '0.1', '--discount', '-1').includes('--discount'));
+  const fs7 = require('fs'), os7 = require('os'), path7 = require('path');
+  const dir7 = fs7.mkdtempSync(path7.join(os7.tmpdir(), 'abs-ltv-'));
+  const cfg7 = path7.join(dir7, 'ltv.json');
+  fs7.writeFileSync(cfg7, JSON.stringify({ price: 29, cost: 6, churn: 0.05, horizon: 6, cac: 80, agents: 300 }));
+  assert.ok(cli('--config', cfg7, '--seed', '1').includes('6 months'), 'churn, horizon and cac in the config');
+  fs7.rmSync(dir7, { recursive: true, force: true });
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;
