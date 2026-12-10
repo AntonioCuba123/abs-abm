@@ -16,6 +16,8 @@ class UserAgent {
     this.featuresDeviation = 0; // abs(needed - offered)
     this.priceDeviationRel = 0; // |WTP - price| / max(WTP, price), in [0, 1)
     this.featuresCoverage = 1; // fraction of the needed features that are offered (0-1)
+    this.switchingNet = 0; // extra amount on top of the price for someone who uses an alternative today (switching cost minus what they stop paying)
+    this.incumbent = false; // does this agent use an alternative today?
   }
   
   /**
@@ -23,7 +25,9 @@ class UserAgent {
    * @param {number} price - Price of the proposal
    * @param {Array} featuresOffered - Features the startup offers
    */
-  evaluateProposition(price, featuresOffered, minFeatureCoverage = 0.5) {
+  evaluateProposition(stickerPrice, featuresOffered, minFeatureCoverage = 0.5) {
+    // Someone who uses an alternative today faces the price plus the cost of switching, minus what they stop paying
+    const price = Math.max(0, stickerPrice + this.switchingNet);
     // ABS calculation: price deviation (absolute distance, for fit metrics)
     this.priceDeviation = Math.abs(this.wtp - price);
     // Relative deviation (0-1): normalized by the larger of WTP and price; basis of qualityScore
@@ -217,6 +221,9 @@ function shuffle(list, rng) {
  * @param {number} [config.unitCost] - Cost per unit sold (>= 0). If given, the result includes `expectedProfit`
  * @param {number} [config.fixedCost] - Fixed launch/operating cost (>= 0). Adds `breakEvenUnits`
  * @param {number} [config.marketSize] - Number of potential customers (integer >= 1). Adds `expectedBuyers`, and `expectedNetProfit` / `breaksEven` with a cost
+ * @param {number} [config.switchingCost] - One-off cost (in price units) for a customer who uses an alternative today to move to yours (>= 0)
+ * @param {number} [config.incumbentShare=1] - Fraction (0-1) of customers who use an alternative today; the rest decide on price alone
+ * @param {number} [config.incumbentPrice=0] - What an alternative's user stops paying if they switch (>= 0); lowers their effective price
  * @param {number} [config.seed] - Optional seed: with the same seed the result is identical across runs
  * @param {number[]} [config.wtpRange] - Rango de WTP [min, max]; tiene prioridad sobre persona.wtpRange
  * @param {number[]} [config.wtpSamples] - Observed WTP responses (>= 5 positive numbers). Agents resample from them instead of using a uniform range. Cannot be combined with wtpRange
@@ -242,6 +249,9 @@ function runAbsSimulation(config = {}) {
   const unitCost = config.unitCost;
   const { fixedCost, marketSize } = config;
   validateBusiness(fixedCost, marketSize);
+  const switching = validateSwitching(config);
+  // Own random stream for "who uses an alternative": the WTP and feature draws are identical with or without it
+  const incRng = switching && switching.share < 1 ? (config.seed !== undefined ? createRng(config.seed + 0x9E3779B1) : Math.random) : null;
   const agentDetailLimit = config.agentDetailLimit ?? 10;
   if (!Number.isInteger(agentDetailLimit) || agentDetailLimit < 0) {
     throw new RangeError(`invalid agentDetailLimit: ${agentDetailLimit}. Must be an integer >= 0`);
@@ -339,6 +349,7 @@ function runAbsSimulation(config = {}) {
 
     const agent = new UserAgent(i, wtp, featuresNeeded, toleranceAgent);
     if (seg) agent.segment = seg.name;
+    if (switching && (!incRng || incRng() < switching.share)) { agent.incumbent = true; agent.switchingNet = switching.net; }
     agents.push(agent);
   }
 
@@ -382,6 +393,20 @@ function runAbsSimulation(config = {}) {
     });
   }
 
+  // Alternative-users versus the rest (only when the market has an incumbent)
+  let incumbentBreakdown;
+  if (switching) {
+    const part = list => {
+      const buy = list.filter(a => a.decision === 'buy').length;
+      return { agents: list.length, buyCount: buy, pmfScore: list.length ? Math.round(buy / list.length * 10000) / 100 : 0 };
+    };
+    incumbentBreakdown = {
+      switchingCost: switching.cost, incumbentShare: switching.share, incumbentPrice: switching.saves,
+      effectivePrice: Math.max(0, price + switching.net),
+      incumbentUsers: part(agents.filter(a => a.incumbent)), others: part(agents.filter(a => !a.incumbent))
+    };
+  }
+
   // 3. PMF METRICS CALCULATION using abs
   const avgPriceDeviation = totalAbsPriceDeviation / numAgents;
   const avgFeaturesDeviation = totalAbsFeaturesDeviation / numAgents;
@@ -413,6 +438,7 @@ function runAbsSimulation(config = {}) {
     ...(expectedProfit !== undefined && { expectedProfit: Math.round(expectedProfit * 100) / 100 }),
     ...computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate: buyCount / numAgents }),
     ...(segmentDefs && { segmentBreakdown }),
+    ...(incumbentBreakdown && { incumbentBreakdown }),
     buyCount,
     maybeCount,
     noBuyCount,
@@ -450,6 +476,9 @@ function runAbsSimulation(config = {}) {
  * @param {boolean} [options.wtpSmoothing] - Smooth the observed WTP distribution
  * @param {string} [options.wtpDistribution] - 'uniform' | 'lognormal' | 'segmented'
  * @param {object[]} [options.segments] - Segments for 'segmented' (see runAbsSimulation)
+ * @param {number} [options.switchingCost] - Cost for someone who uses an alternative today to switch to yours (see runAbsSimulation)
+ * @param {number} [options.incumbentShare] - Fraction of customers who use an alternative today (default 1 once switching is set)
+ * @param {number} [options.incumbentPrice] - What they stop paying for the alternative
  * @param {number} [options.seed] - Seed for reproducible results
  * @returns {object} Instant PMF result with per-persona targeting analysis
  */
@@ -465,6 +494,9 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     wtpSmoothing: options.wtpSmoothing,
     wtpDistribution: options.wtpDistribution,
     segments: options.segments,
+    switchingCost: options.switchingCost,
+    incumbentShare: options.incumbentShare,
+    incumbentPrice: options.incumbentPrice,
     numAgents: options.numAgents ?? 30, // 30 by default: fast, but noisy; raise it for steadier results
     tolerance: tolerance,
     persona: persona,
@@ -477,6 +509,21 @@ function decimalPlaces(x) {
   const [mantissa, exp = '0'] = String(x).toLowerCase().split('e');
   const frac = (mantissa.split('.')[1] || '').length;
   return Math.min(12, Math.max(0, frac - Number(exp)));
+}
+
+/**
+ * Validates the incumbent / switching-cost options. All optional; if any is given the market has an alternative:
+ * `incumbentShare` (0-1, default 1) of the customers use it today, and to buy yours they pay the price plus
+ * `switchingCost` (default 0), minus `incumbentPrice` (default 0), what they stop paying for the alternative.
+ * Returns null when none is given.
+ */
+function validateSwitching({ switchingCost, incumbentShare, incumbentPrice }) {
+  if (switchingCost === undefined && incumbentShare === undefined && incumbentPrice === undefined) return null;
+  const cost = switchingCost ?? 0, share = incumbentShare ?? 1, saves = incumbentPrice ?? 0;
+  if (!Number.isFinite(cost) || cost < 0) throw new RangeError(`invalid switchingCost: ${switchingCost}. Must be a number >= 0`);
+  if (!Number.isFinite(share) || share < 0 || share > 1) throw new RangeError(`invalid incumbentShare: ${incumbentShare}. Must be between 0 and 1`);
+  if (!Number.isFinite(saves) || saves < 0) throw new RangeError(`invalid incumbentPrice: ${incumbentPrice}. Must be a number >= 0`);
+  return { cost, share, saves, net: cost - saves };
 }
 
 /** Validates fixedCost (>= 0) and marketSize (integer >= 1); both optional. */

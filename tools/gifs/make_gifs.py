@@ -712,12 +712,34 @@ def s_survey(d, t):
         d.text((x + 8, ch.Y(62)), f"OPP ${P['opp']:.0f} · IPP ${P['ipp']:.0f}", font=f_mono_b, fill=fade(STRONG, a2))
     caption(d, t, 7.4, "From 60 answers: the four price points. Then --wtp-file ... --survey feeds the same answers to the simulator.", MUTED, y=640)
 
+def s_switching(d, t):
+    head(d, t, "Competition as a switching cost", "Customers who already use an alternative")
+    O, N = D["switch"]["off"], D["switch"]["on"]; xs = [p["price"] for p in O]
+    ch = Chart((150, 220, 1190, 560), (20, 80), (0, 24), xticks=range(20, 81, 10), yticks=(0, 10, 20), yfmt=lambda v: f"${v:g}")
+    ch.axes(d); d.text((150, 168), "profit per potential customer", font=f_mono_s, fill=SOFT)
+    bo = max(O, key=lambda p: p["profit"]); bn = max(N, key=lambda p: p["profit"])
+    d.text((150, 190), "nobody uses an alternative", font=f_mono_b, fill=fade(GRN, prog(t, 0.4)))
+    ch.line(d, xs, [p["profit"] for p in O], prog(t, 0.5, 1.8), GRN, 3)
+    if t > 2.4:
+        a = prog(t, 2.4); dot(d, ch.X(bo["price"]), ch.Y(bo["profit"]), 7, fade(GRN, a))
+        d.text((ch.X(bo["price"]) - 30, ch.Y(bo["profit"]) - 34), f"${bo['price']:g}", font=f_mono_b, fill=fade(GRN, a))
+    if t > 3.4:
+        d.text((560, 190), "60% use one and pay $20 to switch", font=f_mono_b, fill=fade(AMB, prog(t, 3.4)))
+        ch.line(d, xs, [p["profit"] for p in N], prog(t, 3.5, 1.8), AMB, 3)
+    if t > 5.5:
+        a = prog(t, 5.5); dot(d, ch.X(bn["price"]), ch.Y(bn["profit"]), 7, fade(AMB, a))
+        d.text((ch.X(bn["price"]) - 30, ch.Y(bn["profit"]) - 34), f"${bn['price']:g}", font=f_mono_b, fill=fade(AMB, a))
+    if t > 6.6:
+        a = prog(t, 6.6)
+        d.text((150, 598), f"best price ${bo['price']:g} → ${bn['price']:g}   ·   profit ${bo['profit']:.1f} → ${bn['profit']:.1f} per customer", font=f_mono_b, fill=fade(STRONG, a))
+    caption(d, t, 7.8, "Whoever uses an alternative sees your price plus the cost of moving: the best price falls.", MUTED, y=650)
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

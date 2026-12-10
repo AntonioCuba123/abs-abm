@@ -53,6 +53,12 @@ D.mSegmented = draw({ wtpDistribution: 'segmented', segments: JSON.parse(fs.read
 // 9) A handful of agents with every field (How it works)
 D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featuresOffered: ['Feature A', 'Feature B'] }).agentDetails;
 
+// Switching cost: the same sweep with and without customers who use an alternative today
+{
+  const o = { minPrice: 20, maxPrice: 80, step: 2, unitCost: 15, runs: 100, numAgents: 100, seed: 1 };
+  D.switch = { off: pts(sw(o)), on: pts(sw({ ...o, switchingCost: 20, incumbentShare: 0.6 })) };
+}
+
 // Van Westendorp curves from the example survey (same definitions as the parser)
 {
   const text = fs.readFileSync(path.join(REPO, 'examples', 'van-westendorp.csv'), 'utf8');
