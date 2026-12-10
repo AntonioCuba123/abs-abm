@@ -1,4 +1,4 @@
-# abs: Agent-Based Modeling for Startup PMF
+# abs: Agent-Based Modeling for Startup Product-Market-Fit
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![GitHub stars](https://img.shields.io/github/stars/AntonioCuba123/abs-abm?style=social)](https://github.com/AntonioCuba123/abs-abm)
