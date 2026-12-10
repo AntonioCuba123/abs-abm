@@ -75,7 +75,8 @@ function createRng(seed) {
  * @param {number} [config.numAgents=50] - Número de agentes a simular
  * @param {number} [config.tolerance=15] - Margen de error aceptable
  * @param {number} [config.seed] - Semilla opcional: con la misma semilla el resultado es idéntico entre corridas
- * @param {number} [config.persona.wtpRange=[30, 80]] - Rango de WTP (Willigness to Pay) de tu ICP
+ * @param {number[]} [config.wtpRange] - Rango de WTP [min, max]; tiene prioridad sobre persona.wtpRange
+ * @param {number[]} [config.persona.wtpRange=[30, 80]] - Rango de WTP (Willingness to Pay) de tu ICP
  * @param {Array} [config.persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
  * @param {number} [config.persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
  * @returns {object} Resultados del PMF con análisis de targeting
@@ -89,10 +90,16 @@ function runAbsSimulation(config = {}) {
     price: config.price || 49,        // Precio típico SaaS
     featuresOffered: config.featuresOffered || ['Feature A', 'Feature B'], // Features básicas
     numAgents: config.numAgents || 50,       // 50 agentes = validación rápida
-    wtpRange: config.wtpRange || [30, 80],   // WTP typical SaaS B2C
+    // Prioridad: config.wtpRange > persona.wtpRange (ICP) > rango SaaS B2C por defecto
+    wtpRange: config.wtpRange || config.persona?.wtpRange || [30, 80],
     tolerance: config.tolerance || 15        // Tolerancia moderada
   };
   
+  const [wtpMin, wtpMax] = defaultConfig.wtpRange;
+  if (!Number.isFinite(wtpMin) || !Number.isFinite(wtpMax) || wtpMin < 0 || wtpMin >= wtpMax) {
+    throw new RangeError(`wtpRange inválido: [${defaultConfig.wtpRange}]. Debe ser [min, max] con 0 <= min < max`);
+  }
+
   // Extender defaults con configuración de persona (ICP)
   const persona = {
     wtpRange: config.persona?.wtpRange || [30, 80],

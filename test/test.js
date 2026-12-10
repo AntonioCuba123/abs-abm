@@ -37,4 +37,18 @@ const dflt = quickValidate(49, 15, {}, { seed: 11 });
 const fit = quickValidate(49, 15, {}, { seed: 11, featuresOffered: ['Feature A', 'Feature B'] });
 assert.ok(fit.avgFeaturesDeviation < dflt.avgFeaturesDeviation, 'las features propias deben afectar el resultado');
 
+// WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
+const avgWith = (price, persona, extra = {}, runs = 200) => {
+  let t = 0;
+  for (let i = 0; i < runs; i++) t += quickValidate(price, 15, persona, { seed: 500 + i, ...extra }).pmfScore;
+  return t / runs;
+};
+assert.strictEqual(avgWith(150, {}), 0, 'a $150 con WTP por defecto no debería vender');
+assert.ok(avgWith(150, { wtpRange: [100, 300] }) > 5, 'persona.wtpRange debe afectar el resultado');
+const viaConfig = runAbsSimulation({ price: 150, wtpRange: [100, 300], persona: { wtpRange: [1, 2] }, seed: 9 });
+const viaOnlyConfig = runAbsSimulation({ price: 150, wtpRange: [100, 300], seed: 9 });
+assert.deepStrictEqual(viaConfig, viaOnlyConfig, 'config.wtpRange tiene prioridad sobre persona.wtpRange');
+assert.throws(() => quickValidate(49, 15, { wtpRange: [80, 30] }), RangeError);
+assert.throws(() => quickValidate(49, 15, { wtpRange: [5, 5] }), RangeError);
+
 console.log(`OK (PMF medio a $50: ${mid.toFixed(1)}%)`);

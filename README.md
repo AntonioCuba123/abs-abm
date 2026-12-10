@@ -31,6 +31,7 @@ Requiere Node.js 14+ (usa `?.`).
 node src/cli.js 49                                   # precio
 node src/cli.js 49 20                                # precio y tolerancia
 node src/cli.js 49 --features "Feature A,Feature B"  # tus features
+node src/cli.js 150 --wtp 100,300                    # tu cliente paga entre $100 y $300
 node src/cli.js 49 --seed 42                         # resultado reproducible
 ```
 
@@ -59,6 +60,9 @@ console.log(r.pmfScore, r.buyCount, r.qualityScore);
 
 // Con tus features y una semilla para resultados reproducibles
 quickValidate(49, 15, {}, { featuresOffered: ['Feature A', 'Feature B'], seed: 42 });
+
+// Con el rango de WTP de tu cliente (por defecto $30–$80)
+quickValidate(150, 15, { wtpRange: [100, 300] });
 
 // Control total: tamaño de muestra y cliente ideal (ICP)
 runAbsSimulation({
@@ -122,7 +126,7 @@ Con los valores por defecto (`quickValidate`, WTP $30–$80, tolerancia 15), el 
 | $79 | ~35% | 10–57% |
 | $99 | ~5% | 0–17% |
 
-Como el resultado es aleatorio, **ejecuta varias veces** o sube `numAgents` antes de sacar conclusiones. Estos números dependen del rango de WTP por defecto; cámbialo con `persona.wtpRange` para tu segmento.
+Como el resultado es aleatorio, **ejecuta varias veces**, usa `--seed` o sube `numAgents` antes de sacar conclusiones. Estos números dependen del rango de WTP por defecto ($30–$80): si vendes algo más caro o más barato, ajústalo con `--wtp MIN,MAX` (CLI) o `persona.wtpRange` / `wtpRange` (código). Un rango inválido (`min >= max`, negativo) lanza `RangeError`.
 
 ## Ejemplos
 
@@ -140,7 +144,7 @@ node test-heterogeneous.js          # tipos de usuario heterogéneos (script ind
 npm test
 ```
 
-Comprueba la forma del resultado, que el PMF promedio sea medio a $50 y casi nulo en extremos (promedia 300 corridas para no depender del azar), que la misma semilla reproduzca el resultado y que las features afecten la desviación.
+Comprueba la forma del resultado, que el PMF promedio sea medio a $50 y casi nulo en extremos (promedia 300 corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten la desviación y que el rango de WTP se respete y se valide.
 
 ## Licencia y conducta
 
