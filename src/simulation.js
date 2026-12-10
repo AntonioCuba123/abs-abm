@@ -50,18 +50,27 @@ class UserAgent {
 }
 
 /**
- * Ejecuta la simulación ABM `abs`
- * @param {object} config - Configuración de la simulación
+ * Ejecuta la simulación ABM `abs` con configuración rápida (quick mode)
+ * @param {object} [config={}] - Configuración de la simulación (opcional)
  * @returns {object} Resultados del PMF
  */
-function runAbsSimulation(config) {
+function runAbsSimulation(config = {}) {
+  // Quick mode defaults - valores por defecto para validación instantánea
+  const defaultConfig = {
+    price: config.price || 49,        // Precio típico SaaS
+    featuresOffered: config.featuresOffered || ['Feature A', 'Feature B'], // Features básicas
+    numAgents: config.numAgents || 50,       // 50 agentes = validación rápida
+    wtpRange: config.wtpRange || [30, 80],   // WTP typical SaaS B2C
+    tolerance: config.tolerance || 15        // Tolerancia moderada
+  };
+  
   const {
     price,                  // Precio de la propuesta
     featuresOffered,        // Features que ofrece la startup
     numAgents = 50,         // Número de agentes (usuarios tipo)
     wtpRange = [20, 100],   // Rango de WTP
     tolerance = 15          // Tolerancia para abs deviations
-  } = config;
+  } = defaultConfig;
   
   // 1. INICIALIZAR Agentes
   const agents = [];
@@ -140,4 +149,19 @@ function runAbsSimulation(config) {
   };
 }
 
-module.exports = { runAbsSimulation, UserAgent };
+/**
+ * Función de conveniencia para validación super-rápida (quick start)
+ * @param {number} price - Precio a validar
+ * @param {number} [tolerance] - Tolerancia opcional
+ * @returns {object} Resultado PMF instantáneo
+ */
+function quickValidate(price, tolerance = 15) {
+  return runAbsSimulation({
+    price: price,
+    featuresOffered: ['Core Feature', 'Basic Analytics'],
+    numAgents: 30, // Menos agentes para aún más rápido
+    tolerance: tolerance
+  });
+}
+
+module.exports = { runAbsSimulation, quickValidate, UserAgent };
