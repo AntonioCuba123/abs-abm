@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **`--agents N`**: agents per simulated cohort for single-price, `--runs` and `sweep` (default 30, so existing results do not change; maximum 1,000,000). `quickValidate` accepts `numAgents`. More agents narrow the P10–P90 band (README has a measured table).
+
 ## 2.6.0
 
 ### New

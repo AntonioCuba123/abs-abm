@@ -348,6 +348,7 @@ function runAbsSimulation(config = {}) {
  * @param {number} [options.fixedCost] - Fixed cost; adds `breakEvenUnits`
  * @param {number} [options.marketSize] - Potential customers; adds `expectedBuyers` and net profit
  * @param {number[]} [options.wtpSamples] - Observed WTP responses (see runAbsSimulation)
+ * @param {number} [options.numAgents=30] - Agents to simulate (integer >= 1)
  * @param {boolean} [options.wtpSmoothing] - Smooth the observed WTP distribution
  * @param {number} [options.seed] - Seed for reproducible results
  * @returns {object} Instant PMF result with per-persona targeting analysis
@@ -362,7 +363,7 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     marketSize: options.marketSize,
     wtpSamples: options.wtpSamples,
     wtpSmoothing: options.wtpSmoothing,
-    numAgents: 30, // Fewer agents for even faster results
+    numAgents: options.numAgents ?? 30, // 30 by default: fast, but noisy; raise it for steadier results
     tolerance: tolerance,
     persona: persona,
     seed: options.seed

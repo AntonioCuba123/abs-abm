@@ -21,6 +21,7 @@ Options:
   --market-size N                    number of potential customers: adds expected buyers and net profit
   --seed N                           seed (reproducible result)
   --runs N                           simulation runs: with N > 1 reports P10/P50/P90 (default: 1; sweep: 100)
+  --agents N                         agents per simulated cohort (default: 30; more agents = steadier results, slower)
   --format table|json|csv            output format (default: table)
 
 Examples:
@@ -55,7 +56,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -89,6 +90,9 @@ if (opts.wtp !== undefined) {
 }
 const unitCost = opts.cost !== undefined ? num(opts.cost, '--cost', { exclusive: false }) : undefined;
 const fixedCost = opts['fixed-cost'] !== undefined ? num(opts['fixed-cost'], '--fixed-cost', { exclusive: false }) : undefined;
+const MAX_AGENTS = 1000000;
+const numAgents = opts.agents !== undefined ? num(opts.agents, '--agents', { integer: true }) : 30;
+if (numAgents > MAX_AGENTS) fail(`--agents must be at most ${MAX_AGENTS}`);
 const marketSize = opts['market-size'] !== undefined ? num(opts['market-size'], '--market-size', { integer: true }) : undefined;
 const hasNet = marketSize !== undefined && (unitCost !== undefined || fixedCost !== undefined);
 // Observed WTP data (calibration)
@@ -154,7 +158,7 @@ function main() {
 
     let res;
     try {
-      res = sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpSamples, wtpSmoothing });
+      res = sweepPrices({ minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpSamples, wtpSmoothing });
     } catch (e) {
       fail(e.message);
     }
@@ -206,7 +210,7 @@ function main() {
     const BAR = 24;
 
     const w = wtpRange || [30, 80];
-    console.log(`Price sweep $${minPrice}–$${maxPrice} · ${res.points.length} prices · ${runs} runs × 30 agents · ${wtpInfo ? 'observed WTP' : `WTP $${w[0]}–$${w[1]}`}` +
+    console.log(`Price sweep $${minPrice}–$${maxPrice} · ${res.points.length} prices · ${runs} runs × ${numAgents} agents · ${wtpInfo ? 'observed WTP' : `WTP $${w[0]}–$${w[1]}`}` +
       (hasCost ? ` · cost ${money(unitCost)}` : '') + (features ? ` · features: ${features.join(', ')}` : ''));
     printWtpInfo();
     console.log('');
@@ -242,7 +246,7 @@ function main() {
     if (runs > 1) {
       const g = bestPoint.range[metric];
       console.log(`Spread at $${bestPoint.price} (${metric === 'expectedProfit' ? 'profit' : 'revenue'} per potential customer): ${band(g, money)}`);
-      console.log(`  ↳ varies across ${runs} simulated cohorts of 30 agents; it does not include uncertainty in your WTP assumption.`);
+      console.log(`  ↳ varies across ${runs} simulated cohorts of ${numAgents} agents; it does not include uncertainty in your WTP assumption.`);
     }
     endNotes.forEach(n => console.log(n));
     console.log(`(Base seed ${seed === undefined ? 1 : seed}: the sweep is reproducible)`);
@@ -259,7 +263,7 @@ function main() {
   const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 1;
 
   if (runs > 1) {
-    const mc = runMonteCarlo({ price, tolerance, persona, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, runs });
+    const mc = runMonteCarlo({ price, tolerance, persona, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, runs, numAgents });
     if (machine) printWtpInfo();
     if (format === 'json') {
       console.log(JSON.stringify({ ...mc, wtp: wtpInfo }, null, 2));
@@ -297,7 +301,7 @@ function main() {
     return;
   }
 
-  const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing });
+  const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, numAgents });
   if (machine) printWtpInfo();
   if (format === 'json') {
     const { agentDetails, ...summary } = r;
