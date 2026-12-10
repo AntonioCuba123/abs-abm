@@ -10,7 +10,7 @@ Price is the cheapest thing to change in theory and one of the most expensive to
 
 **abs-abm** lets you rehearse the market first. It is for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service). No dependencies, just Node.js.
 
-![150 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register](docs/story-2-agents.gif)
+![999 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register](docs/story-2-agents.gif)
 
 ## Meet the agents
 
@@ -20,7 +20,7 @@ The simulation creates **synthetic customers**. Each one has a **willingness to 
 - 🟡 **Maybe**: slightly over their budget, or missing some features, but close.
 - 🔴 **No-buy**: too expensive, or too many features missing.
 
-The share of agents who buy is the **PMF Score**. Multiply by the price and you get **revenue**; subtract your costs and you get **profit**. Move the price and watch the market react: that is the animation above (150 agents, one real run of the engine, each one evaluated at every price; the three cards follow individual agents). A single group of agents is noisy, which is why the tool averages many groups and shows you the spread (P10/P50/P90).
+The share of agents who buy is the **PMF Score**. Multiply by the price and you get **revenue**; subtract your costs and you get **profit**. Move the price and watch the market react: that is the animation above (999 agents, one real run of the engine, each one evaluated at every price; the three cards follow individual agents). A single group of agents is noisy, which is why the tool averages many groups and shows you the spread (P10/P50/P90).
 
 ![Terminal running abs sweep with a unit cost, a fixed cost and a market size: a table of prices with buyers, profit, break-even units and the probability of recovering the investment](docs/story-3-run.gif)
 
