@@ -8,9 +8,9 @@ Simulación basada en agentes (ABM) que estima un **PMF Score** para un precio y
 
 ## Demo
 
-![Demo de abs-abm: comando, PMF Score y PMF por precio](abs-abm.gif)
+![Demo de abs-abm: comando, PMF por precio y por features](abs-abm.gif)
 
-▶ [Ver la versión completa en video (33 s)](abs-abm.mp4)
+▶ [Ver la versión completa en video (38 s)](abs-abm.mp4)
 
 ---
 
@@ -39,17 +39,17 @@ node src/cli.js 49 --seed 42                         # resultado reproducible
 
 (Con `npm link` puedes usar `abs 49` directamente.)
 
-Salida típica (sin `--seed` varía en cada corrida; es estocástico):
+Ejemplo (`--seed 8`; sin `--seed` el resultado varía en cada corrida):
 
 ```
 Precio: $49
-PMF Score: 56.67%
-Buy: 17 de 30 agentes (maybe: 13, no-buy: 0)
-Quality Score: 91.2%
-(Resultado estocástico: varía entre corridas; usa --seed N para fijarlo)
+PMF Score: 63.33%
+Buy: 19 de 30 agentes (maybe: 10, no-buy: 1)
+Quality Score: 77.83%
+(Semilla 8: el resultado es reproducible)
 ```
 
-Con `--seed 42` el resultado siempre es el mismo (`PMF Score: 80%`, `Buy: 24 de 30`).
+Con la misma semilla el resultado es siempre el mismo (p. ej. `--seed 42` → `PMF Score: 46.67%`, `Buy: 14 de 30`).
 
 ### Desde código
 
@@ -81,7 +81,7 @@ runAbsSimulation({
 });
 ```
 
-> Si no indicas features, `quickValidate` usa `['Core Feature', 'Basic Analytics']`. Los agentes necesitan features llamadas `Feature A` … `Feature E` (o las de `persona.featuresNeeded`), así que usa esos nombres para que coincidan. Ten en cuenta que el **precio pesa mucho más que las features** en la decisión de compra.
+> **Features:** si no indicas `featuresOffered`, solo se evalúa el precio. Si las indicas, cuentan: un agente solo compra si, además de poder pagar, tu producto **cubre al menos el 50%** de las features que necesita (`minFeatureCoverage`, entre 0 y 1). Los agentes necesitan features llamadas `Feature A` … `Feature E` (o las de `persona.featuresNeeded`), así que usa esos nombres para que coincidan. `featuresOffered: []` significa que no ofreces ninguna (PMF 0).
 
 ### Resultados reproducibles
 
@@ -93,42 +93,67 @@ Sin `seed`, cada corrida usa `Math.random()` y el resultado cambia. Con `seed` (
 
 Cada agente tiene un WTP, una lista de features que necesita y una tolerancia. Compara con tu propuesta:
 
-- **Desviación de precio** = `|WTP − precio|`
-- **Desviación de features** = features que faltan + 0.5 × features ofrecidas que no necesita
-- **Decisión**: `buy` si ambas desviaciones están dentro de su tolerancia; `maybe` si alguna está dentro de 2× tolerancia; `no-buy` en otro caso.
+- **Precio**: el agente puede pagarlo si `precio ≤ WTP`. Un precio por debajo de su WTP nunca desalienta la compra. El **sobreprecio** es `max(0, precio − WTP)`.
+- **Cobertura de features** = fracción de las features que el agente necesita y que tú ofreces (0–1).
+- **Decisión**:
+  - `buy`: puede pagar el precio **y** la cobertura es ≥ `minFeatureCoverage` (0.5 por defecto; sin `featuresOffered` no se evalúa).
+  - `maybe`: no cumple del todo pero está cerca: sobreprecio ≤ 2× su tolerancia **y** cobertura ≥ la mitad de la exigida.
+  - `no-buy`: precio muy por encima de su WTP, o faltan demasiadas features.
 
 ## Qué devuelve
 
 | Campo | Significado |
 |---|---|
 | `pmfScore` | % de agentes que compran (0–100) |
-| `qualityScore` | `100 − promedio de desviaciones`; más alto = propuesta más ajustada |
+| `qualityScore` | **0–100**: qué tan cerca está tu propuesta de lo que el cliente espera. Promedia el ajuste de precio (`1 − \|WTP − precio\| / max(WTP, precio)`) y, si declaraste features, la cobertura. 100 = precio igual al WTP y todo cubierto. Un precio muy bajo también lo reduce: deja dinero sobre la mesa |
 | `targetingEfficiency` | compradores / total, en escala **0–1** |
-| `avgPriceDeviation`, `avgFeaturesDeviation` | desviaciones promedio |
+| `avgPriceDeviation`, `avgFeaturesDeviation` | desviaciones promedio (en dólares y en nº de features; informativas) |
 | `buyCount`, `maybeCount`, `noBuyCount`, `totalAgents` | conteos |
 | `agentDetails` | detalle de los primeros 10 agentes |
 
 ## Cómo leer el PMF Score
 
-Referencia orientativa:
+El PMF Score es el **% de agentes que pueden pagar tu precio** (y no se quedan sin features). Baja al subir el precio, así que un PMF alto con un precio muy bajo **no** significa buen negocio: compara también el **ingreso esperado** (`precio × PMF`).
 
-- **≥ 60%**: la propuesta encaja con la mayoría de los agentes
-- **40–59%**: zona media; prueba otro precio o features
-- **< 40%**: poco encaje; revisa precio o propuesta
+Referencia orientativa a tu precio objetivo:
+
+- **≥ 60%**: la mayoría de tu segmento puede pagarlo
+- **40–59%**: zona media; prueba otro precio
+- **< 40%**: pocos pueden pagarlo; revisa precio o segmento
 
 Con los valores por defecto (`quickValidate`, WTP $30–$80, tolerancia 15), el PMF promedio medido sobre 300 corridas es:
 
-| Precio | PMF promedio | Rango observado |
-|---|---|---|
-| $5 – $19 | 0% | 0% |
-| $29 | ~19% | 3–43% |
-| $44 | ~53% | 30–80% |
-| $49 | ~58% | 37–83% |
-| $50 | ~59% | 27–83% |
-| $79 | ~35% | 10–57% |
-| $99 | ~5% | 0–17% |
+| Precio | PMF promedio | Rango observado | Ingreso esperado por agente |
+|---|---|---|---|
+| $5 – $29 | 100% | 100% | = precio |
+| $44 | ~72% | 53–93% | ~$32 |
+| $49 | ~62% | 40–90% | ~$30 |
+| $50 | ~60% | 33–80% | ~$30 |
+| $79 | ~2% | 0–10% | ~$2 |
+| $99 | 0% | 0% | $0 |
+
+Con estos valores por defecto el ingreso esperado por agente es máximo (y casi plano) entre **$38 y $44** (≈ $32), aunque a $30 todos compran. Es un efecto del modelo (WTP uniforme de $30 a $80), no una predicción de mercado.
+
+### Efecto de las features
+
+PMF promedio a **$49** (WTP $30–$80, 300 corridas) según las features que ofreces, con cobertura mínima del 50%:
+
+| Features ofrecidas | PMF promedio |
+|---|---|
+| Solo A | ~9% |
+| A, B | ~33% |
+| A, B, C | ~54% |
+| A–D | ~62% |
+| A–E, o no declarar features | ~62% (techo: solo precio) |
 
 Como el resultado es aleatorio, **ejecuta varias veces**, usa `--seed` o sube `numAgents` antes de sacar conclusiones. Estos números dependen del rango de WTP por defecto ($30–$80): si vendes algo más caro o más barato, ajústalo con `--wtp MIN,MAX` (CLI) o `persona.wtpRange` / `wtpRange` (código). Un rango inválido (`min >= max`, negativo) lanza `RangeError`.
+
+### Limitaciones del modelo
+
+- Los agentes son sintéticos e independientes; el WTP sigue una distribución uniforme en el rango que indiques.
+- La tolerancia crece con el WTP del agente (los que más pagan son más flexibles).
+- Los agentes necesitan features del catálogo `Feature A` … `Feature E` (o las de tu `persona`); no hay semántica de features reales.
+- Es una herramienta para explorar escenarios, no un sustituto de hablar con clientes.
 
 ## Ejemplos
 
@@ -146,7 +171,7 @@ node test-heterogeneous.js          # tipos de usuario heterogéneos (script ind
 npm test
 ```
 
-Comprueba la forma del resultado, que el PMF promedio sea medio a $50 y casi nulo en extremos (promedia 300 corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten la desviación y que el rango de WTP se respete y se valide.
+Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) que el rango de WTP se respete y se valide, que `no-buy` crezca con el precio, que el `qualityScore` quede siempre entre 0 y 100 y que el mezclado de features sea uniforme.
 
 ## Licencia y conducta
 

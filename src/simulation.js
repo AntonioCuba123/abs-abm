@@ -14,6 +14,8 @@ class UserAgent {
     this.decision = null; // 'buy', 'maybe', 'no-buy'
     this.priceDeviation = 0; // abs(WTP - price)
     this.featuresDeviation = 0; // abs(needed - offered)
+    this.priceDeviationRel = 0; // |WTP - precio| / max(WTP, precio), en [0, 1)
+    this.featuresCoverage = 1; // fracción de features necesarias que se ofrecen (0-1)
   }
   
   /**
@@ -21,27 +23,44 @@ class UserAgent {
    * @param {number} price - Precio de la propuesta
    * @param {Array} featuresOffered - Features que ofrece la startup
    */
-  evaluateProposition(price, featuresOffered) {
-    // CÁLCULO ABS: Desviación de precio
+  evaluateProposition(price, featuresOffered, minFeatureCoverage = 0.5) {
+    // CÁLCULO ABS: Desviación de precio (distancia absoluta, para métricas de ajuste)
     this.priceDeviation = Math.abs(this.wtp - price);
-    
-    // CÁLCULO ABS: Desviación de features
-    // Contamos features en común vs. necesarias
-    const offeredSet = new Set(featuresOffered);
-    const neededSet = new Set(this.featuresNeeded);
-    const commonFeatures = [...neededSet].filter(x => offeredSet.has(x));
-    const missingFeatures = [...neededSet].filter(x => !offeredSet.has(x));
-    
-    // Features deviation: cuántas features faltan + features extra normalizado
-    this.featuresDeviation = missingFeatures.length + (featuresOffered.length - commonFeatures.length) * 0.5;
-    
-    // REGLA DE DECISIÓN: El agente compra si ambos abs están dentro de tolerancia
-    const priceOk = this.priceDeviation <= this.tolerance;
-    const featuresOk = this.featuresDeviation <= this.tolerance;
-    
+    // Desviación relativa (0-1): normaliza por el mayor de WTP y precio; base del qualityScore
+    this.priceDeviationRel = this.priceDeviation / Math.max(this.wtp, price);
+    // Sobreprecio: cuánto EXCEDE el precio al WTP (0 si el precio es igual o menor).
+    // Un precio por debajo del WTP nunca desalienta la compra.
+    const overpay = Math.max(0, price - this.wtp);
+
+    if (Array.isArray(featuresOffered)) {
+      // CÁLCULO ABS: Desviación de features
+      const offeredSet = new Set(featuresOffered);
+      const neededSet = new Set(this.featuresNeeded);
+      const commonFeatures = [...neededSet].filter(x => offeredSet.has(x));
+      const missingFeatures = [...neededSet].filter(x => !offeredSet.has(x));
+
+      // Features deviation: cuántas faltan + features extra normalizado (solo métrica de ajuste)
+      this.featuresDeviation = missingFeatures.length + (featuresOffered.length - commonFeatures.length) * 0.5;
+      // Cobertura: fracción de lo que el agente necesita que tu producto sí ofrece (0-1)
+      this.featuresCoverage = neededSet.size === 0 ? 1 : commonFeatures.length / neededSet.size;
+    } else {
+      // Sin features declaradas: no se evalúan (validación solo por precio)
+      this.featuresDeviation = 0;
+      this.featuresCoverage = 1;
+    }
+
+    // REGLA DE DECISIÓN
+    //  - buy:    puede pagar el precio (precio <= WTP) y tu producto cubre al menos
+    //            `minFeatureCoverage` de las features que necesita
+    //  - maybe:  no cumple del todo pero está cerca: sobreprecio <= 2x tolerancia y
+    //            cobertura >= la mitad de la exigida
+    //  - no-buy: precio muy por encima de su WTP o faltan demasiadas features
+    const priceOk = overpay === 0; // puede pagarlo: precio <= WTP
+    const featuresOk = this.featuresCoverage >= minFeatureCoverage;
+
     if (priceOk && featuresOk) {
       this.decision = 'buy';
-    } else if (this.priceDeviation <= this.tolerance * 2 || this.featuresDeviation <= this.tolerance * 2) {
+    } else if (overpay <= this.tolerance * 2 && this.featuresCoverage >= minFeatureCoverage / 2) {
       this.decision = 'maybe';
     } else {
       this.decision = 'no-buy';
@@ -69,9 +88,17 @@ function createRng(seed) {
 const FEATURE_POOL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
 const DEFAULT_WTP_RANGE = [30, 80];
 
-/** Copia mezclada de una lista usando el generador dado (no modifica la original). */
+/**
+ * Copia mezclada de una lista (Fisher-Yates: todas las permutaciones equiprobables).
+ * No modifica la original.
+ */
 function shuffle(list, rng) {
-  return [...list].sort(() => 0.5 - rng());
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 /**
@@ -79,7 +106,8 @@ function shuffle(list, rng) {
  * @param {object} [config={}] - Configuración de la simulación (opcional)
  * @param {object} [config.persona={}] - Perfil de cliente ideal (buyer persona)
  * @param {number} [config.price] - Precio a validar (en dólares)
- * @param {Array} [config.featuresOffered] - Features que ofrece la startup
+ * @param {string[]} [config.featuresOffered] - Features que ofrece la startup. Si se omite, las features no se evalúan (solo precio); si se da, `[]` significa que no ofreces ninguna
+ * @param {number} [config.minFeatureCoverage=0.5] - Fracción (0-1) de las features que necesita un agente que debes cubrir para que compre
  * @param {number} [config.numAgents=50] - Número de agentes a simular
  * @param {number} [config.tolerance=15] - Margen de error aceptable
  * @param {number} [config.seed] - Semilla opcional: con la misma semilla el resultado es idéntico entre corridas
@@ -95,7 +123,8 @@ function runAbsSimulation(config = {}) {
 
   // Quick mode defaults - valores por defecto para validación instantánea
   const price = config.price || 49;                                           // Precio típico SaaS
-  const featuresOffered = config.featuresOffered || ['Feature A', 'Feature B']; // Features básicas
+  const featuresOffered = config.featuresOffered; // undefined => features no evaluadas (solo precio)
+  const minFeatureCoverage = config.minFeatureCoverage ?? 0.5;
   const numAgents = config.numAgents || 50;                                   // 50 agentes = validación rápida
   const tolerance = config.tolerance || 15;                                   // Tolerancia moderada
   // Prioridad: config.wtpRange > persona.wtpRange (ICP) > rango SaaS B2C por defecto
@@ -104,6 +133,13 @@ function runAbsSimulation(config = {}) {
   const [wtpMin, wtpMax] = wtpRange;
   if (!Number.isFinite(wtpMin) || !Number.isFinite(wtpMax) || wtpMin < 0 || wtpMin >= wtpMax) {
     throw new RangeError(`wtpRange inválido: [${wtpRange}]. Debe ser [min, max] con 0 <= min < max`);
+  }
+
+  if (!Number.isFinite(minFeatureCoverage) || minFeatureCoverage < 0 || minFeatureCoverage > 1) {
+    throw new RangeError(`minFeatureCoverage inválido: ${minFeatureCoverage}. Debe estar entre 0 y 1`);
+  }
+  if (featuresOffered !== undefined && !Array.isArray(featuresOffered)) {
+    throw new TypeError('featuresOffered debe ser un arreglo de strings');
   }
 
   // Perfil de cliente ideal (ICP)
@@ -149,12 +185,16 @@ function runAbsSimulation(config = {}) {
   let noBuyCount = 0;
   let totalAbsPriceDeviation = 0;
   let totalAbsFeaturesDeviation = 0;
+  let totalPriceFit = 0;
+  let totalFeaturesCoverage = 0;
   
   for (const agent of agents) {
-    agent.evaluateProposition(price, featuresOffered);
+    agent.evaluateProposition(price, featuresOffered, minFeatureCoverage);
     
     totalAbsPriceDeviation += agent.priceDeviation;
     totalAbsFeaturesDeviation += agent.featuresDeviation;
+    totalPriceFit += 1 - agent.priceDeviationRel;
+    totalFeaturesCoverage += agent.featuresCoverage;
     
     if (agent.decision === 'buy') {
       buyCount++;
@@ -172,8 +212,12 @@ function runAbsSimulation(config = {}) {
   // PMF Score: porcentaje de agentes que tomarían la decisión de compra
   const pmfScore = (buyCount / numAgents) * 100;
   
-  // Quality Score: qué tan "ajustadas" están las desviaciones (más bajo abs = mejor)
-  const qualityScore = 100 - ((avgPriceDeviation + avgFeaturesDeviation) / 2);
+  // Quality Score (0-100): qué tan cerca está tu propuesta de lo que el cliente espera.
+  // Precio: 1 - |WTP - precio| / max(WTP, precio); features: cobertura (solo si declaraste features).
+  // 100 = precio igual al WTP de todos y todas las features cubiertas.
+  const priceFit = totalPriceFit / numAgents;
+  const featuresFit = totalFeaturesCoverage / numAgents;
+  const qualityScore = (featuresOffered === undefined ? priceFit : (priceFit + featuresFit) / 2) * 100;
   
   // Eficiencia: qué tan well targeting estamos (solo buyers vs. total)
   const targetingEfficiency = buyCount / numAgents;
@@ -194,7 +238,8 @@ function runAbsSimulation(config = {}) {
       wtp: a.wtp,
       decision: a.decision,
       priceDeviation: a.priceDeviation,
-      featuresDeviation: a.featuresDeviation
+      featuresDeviation: a.featuresDeviation,
+      featuresCoverage: a.featuresCoverage
     }))
   };
 }
@@ -208,16 +253,16 @@ function runAbsSimulation(config = {}) {
  * @param {string[]} [persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
  * @param {number} [persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
  * @param {object} [options] - Opciones extra
- * @param {string[]} [options.featuresOffered=['Core Feature','Basic Analytics']] - Features que ofreces
+ * @param {string[]} [options.featuresOffered] - Features que ofreces (`Feature A` … `Feature E`). Si se omite, solo se evalúa el precio
+ * @param {number} [options.minFeatureCoverage=0.5] - Fracción de las features de cada agente que debes cubrir
  * @param {number} [options.seed] - Semilla para resultados reproducibles
  * @returns {object} Resultado PMF instantáneo con análisis de targeting por persona
  */
 function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
   return runAbsSimulation({
     price: price,
-    featuresOffered: options.featuresOffered && options.featuresOffered.length > 0
-      ? options.featuresOffered
-      : ['Core Feature', 'Basic Analytics'],
+    featuresOffered: options.featuresOffered,
+    minFeatureCoverage: options.minFeatureCoverage,
     numAgents: 30, // Menos agentes para aún más rápido
     tolerance: tolerance,
     persona: persona,
@@ -225,4 +270,4 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
   });
 }
 
-module.exports = { runAbsSimulation, quickValidate, UserAgent, createRng };
+module.exports = { runAbsSimulation, quickValidate, UserAgent, createRng, shuffle };
