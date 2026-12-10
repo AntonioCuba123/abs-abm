@@ -738,6 +738,48 @@ Must-have: Feature D (NOT offered)
 - It works in every command (price, `--runs`, `sweep`, `--wtp-grid`, `check`) and in `--config` (`"featureWeights": { "Feature A": 3 }`, `"mustHave": ["Feature A"]`). In code: `runAbsSimulation({ featuresOffered, featureWeights, mustHave, ... })`.
 - Weights and deal-breakers are **your assumption** about what customers value. If you can ask them (which feature would make you not buy?), put that in; otherwise it is another thing to verify.
 
+### Which feature to build next (`abs impact`)
+
+![Impact of adding or removing each feature on the share of buyers](docs/impact.gif)
+
+`abs impact <price> --features "A,B,C"` takes the features you offer today and measures what **adding each missing one** or **removing each one you have** would do to the share of buyers, so you can rank the roadmap. Every variant runs on the same simulated customers as the baseline (same seeds), so the differences are paired and the 95% interval is narrow.
+
+```bash
+node src/cli.js impact 40 --features "Feature A,Feature B,Feature C" --wtp 30,80 --seed 3
+```
+
+```
+Feature impact at $40 (30 runs of 1,000 agents on the same customers)
+Baseline: Feature A, Feature B, Feature C → PMF 68.8%
+  Feature    Change  Buyers (pts)  95% interval       Revenue/customer
+  Feature A  remove         -26.7  -27.2 to -26.2     -$10.67
+  Feature B  remove         -26.6  -27.1 to -26.0     -$10.63
+  Feature C  remove         -26.4  -26.9 to -25.9     -$10.57
+  Feature D  add            +11.1  +10.8 to +11.4     +$4.43
+  Feature E  add            +11.1  +10.8 to +11.4     +$4.43
+Biggest gain: add Feature D (+11.1 points of buyers, PMF 79.8%).
+Each feature is changed alone, on the same simulated customers; the effects of several changes do not simply add up.
+```
+
+The candidates are the five built-in features plus your persona's and segments' `featuresNeeded`. It honors `--feature-weights` and `--must-have`: if customers care more about D, or cannot live without it, it moves to the top:
+
+```
+Feature impact at $40 (30 runs of 1,000 agents on the same customers)
+Baseline: Feature A, Feature B, Feature C → PMF 37.2%
+  Feature    Change  Buyers (pts)  95% interval       Revenue/customer
+  Feature D  add            +42.6  +42.0 to +43.2     +$17.05
+  Feature E  add            +16.1  +15.7 to +16.4     +$6.43
+  Feature B  remove         -13.4  -13.7 to -13.1     -$5.36
+  Feature A  remove         -13.2  -13.6 to -12.8     -$5.28
+  Feature C  remove         -13.2  -13.5 to -12.9     -$5.27
+Biggest gain: add Feature D (+42.6 points of buyers, PMF 79.8%).
+```
+
+- `--runs N` (default 30) and `--agents N` (default 1000) set the precision; `--format json|csv` for scripts. A change inside the noise is marked `≈ 0`.
+- Each feature is changed **alone**: adding two does not add up their individual effects.
+- The ranking uses the weights and must-haves **you** assumed. If you can ask real customers which feature would make them not buy, put that in before trusting the order.
+- In code: `featureImpact({ price, featuresOffered, ... })`.
+
 ### Retention and lifetime value (`--churn`, `--horizon`, `--discount`, `--cac`)
 
 ![LTV at $29 for monthly churn of 2%, 5%, 10% and 20%](docs/ltv.gif)

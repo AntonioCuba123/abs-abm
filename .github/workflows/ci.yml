@@ -41,6 +41,7 @@ jobs:
           node src/cli.js 49 --seed 1 --agents 500 --switching-cost 20 --incumbent-share 0.6 | grep -q "Alternative: 60%"
           node src/cli.js 40 --seed 1 --agents 500 --features "Feature A,Feature B" --must-have "Feature D" | grep -q "Must-have: Feature D (NOT offered)"
           node src/cli.js 29 --seed 1 --agents 500 --cost 6 --churn 0.05 --cac 80 | grep -q "LTV/CAC"
+          node src/cli.js impact 40 --features "Feature A,Feature B" --wtp 30,80 --runs 5 --agents 200 | grep -q "Biggest gain: add"
           node src/cli.js sweep 4 18 --step 2 --cost 3 --wtp-grid "6,12;5,15;4,18" | grep -q "Price that holds up"
           node src/cli.js survey van-westendorp examples/van-westendorp.csv | grep -q "Range of acceptable prices"
           node src/cli.js 40 --wtp-file examples/gabor-granger.csv --survey gabor-granger --seed 1 | grep -q "Gabor-Granger survey"

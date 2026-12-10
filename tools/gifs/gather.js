@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const REPO = path.join(__dirname, '..', '..');
-const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens } = require(path.join(REPO, 'src', 'simulation'));
+const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens, featureImpact: fimp } = require(path.join(REPO, 'src', 'simulation'));
 const { parseWtpCsv, parseVanWestendorp } = require(path.join(REPO, 'src', 'data'));
 
 const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.expectedRevenue, profit: p.expectedProfit, be: p.breakEvenUnits, buyers: p.expectedBuyers, net: p.expectedNetProfit, pbe: p.probBreakEven }));
@@ -57,6 +57,12 @@ D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featur
 {
   const o = { minPrice: 20, maxPrice: 80, step: 2, unitCost: 15, runs: 100, numAgents: 100, seed: 1 };
   D.switch = { off: pts(sw(o)), on: pts(sw({ ...o, switchingCost: 20, incumbentShare: 0.6 })) };
+}
+
+// Feature impact at $40 (WTP $30-80): offering A, B, C, with D weighing 3x
+{
+  const r = fimp({ price: 40, featuresOffered: ['Feature A', 'Feature B', 'Feature C'], featureWeights: { 'Feature D': 3 }, wtpRange: [30, 80], seed: 3, runs: 20, numAgents: 1000 });
+  D.impact = { baseline: r.baseline.pmfScore, rows: r.features.map(f => ({ feature: f.feature, action: f.action, delta: f.delta })) };
 }
 
 // Lifetime value at $29 (cost $6, CAC $80, 12 months) for several monthly churn rates
