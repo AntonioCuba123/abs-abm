@@ -1,0 +1,12 @@
+{
+  "_comment": "Example market with three customer segments. The numbers are made up: replace them with what you know about your customers.",
+  "cost": 20,
+  "fixedCost": 5000,
+  "marketSize": 1000,
+  "sweep": { "min": 20, "max": 100, "step": 10 },
+  "segments": [
+    { "name": "price-sensitive", "share": 0.5,  "wtpRange": [10, 35] },
+    { "name": "standard",        "share": 0.35, "wtpRange": [30, 70] },
+    { "name": "premium",         "share": 0.15, "wtpRange": [60, 150], "toleranceMultiplier": 1.5 }
+  ]
+}

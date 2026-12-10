@@ -3,6 +3,7 @@
 //   abs <price> [tolerance] [options]
 //   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
+const path = require('path');
 const { quickValidate, runMonteCarlo, sweepPrices, summarizeWtp } = require('./simulation');
 const { parseWtpCsv } = require('./data');
 
@@ -16,6 +17,8 @@ Options:
   --wtp-file FILE.csv                observed WTP responses (one number per line, or a CSV column)
   --wtp-col NAME|N                   which CSV column holds the WTP (name or 1-based index)
   --smooth                           smooth the observed WTP distribution (helps with small samples)
+  --distribution uniform|lognormal|segmented   shape of the WTP distribution (default: uniform)
+  --config FILE.json                 read options (and market segments) from a JSON file; flags override it
   --cost N                           unit cost: shows expected profit
   --fixed-cost N                     fixed launch/operating cost: adds break-even units
   --market-size N                    number of potential customers: adds expected buyers and net profit
@@ -34,7 +37,9 @@ Examples:
   abs sweep 5 15 --wtp-file survey.csv --cost 3   # use real survey answers instead of an assumed range
   abs 49 --runs 200 --cost 20 --seed 1            # P10/P50/P90 across 200 simulated cohorts
   abs 49 --cost 20 --fixed-cost 5000 --market-size 1000   # break-even units and net profit
-  abs sweep 20 100 --cost 20 --format csv > sweep.csv`;
+  abs sweep 20 100 --cost 20 --format csv > sweep.csv
+  abs 49 --distribution lognormal --wtp 20,100    # right-skewed WTP: --wtp is the 5th-95th percentile
+  abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file`;
 
 function fail(msg) {
   console.error((msg ? msg + '\n' : '') + USAGE);
@@ -56,7 +61,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -76,6 +81,36 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
+// ---- --config: a JSON file with the same options; explicit flags win -----------------
+let segments;
+if (opts.config !== undefined) {
+  let cfg;
+  try {
+    cfg = JSON.parse(fs.readFileSync(opts.config, 'utf8'));
+  } catch (e) {
+    fail(`Cannot read config ${opts.config}: ${e.message}`);
+  }
+  if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
+  const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col' };
+  for (const [k, v] of Object.entries(cfg)) {
+    if (k === 'segments') { segments = v; continue; }
+    if (k.startsWith('_') || k === 'price' || k === 'tolerance' || k === 'sweep') continue; // keys starting with _ are notes
+    if (!(k in KEYS)) fail(`${opts.config}: unknown key "${k}". Allowed: price, tolerance, sweep, segments, ${Object.keys(KEYS).join(', ')}`);
+    const flag = KEYS[k];
+    if (opts[flag] === undefined) opts[flag] = Array.isArray(v) ? v.join(',') : flag === 'smooth' ? (v === true ? true : undefined) : String(v);
+  }
+  if (positional.length === 0) {
+    if (cfg.sweep) {
+      if (cfg.sweep.min === undefined || cfg.sweep.max === undefined) fail(`${opts.config}: "sweep" needs min and max`);
+      positional.push('sweep', String(cfg.sweep.min), String(cfg.sweep.max));
+      if (cfg.sweep.step !== undefined && opts.step === undefined) opts.step = String(cfg.sweep.step);
+    } else if (cfg.price !== undefined) {
+      positional.push(String(cfg.price));
+      if (cfg.tolerance !== undefined) positional.push(String(cfg.tolerance));
+    }
+  }
+}
 let features;
 if (opts.features !== undefined) {
   features = opts.features.split(',').map(f => f.trim()).filter(Boolean);
@@ -136,7 +171,20 @@ const machine = format !== 'table';
 // In json/csv modes stdout carries only data; notes and warnings go to stderr
 const note = msg => (machine ? console.error(msg) : console.log(msg));
 const csvCell = v => (v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+let wtpDistribution = opts.distribution;
+if (wtpDistribution === undefined && segments !== undefined) wtpDistribution = 'segmented';
+if (wtpDistribution !== undefined && !['uniform', 'lognormal', 'segmented'].includes(wtpDistribution)) fail('--distribution must be uniform, lognormal or segmented');
+if (wtpDistribution === 'segmented' && segments === undefined) fail('--distribution segmented needs a "segments" array in --config');
+if (wtpDistribution === 'segmented' && wtpRange) fail('--wtp cannot be combined with segments: give each segment its own wtpRange in the config');
+if (segments !== undefined && wtpDistribution !== 'segmented') fail('"segments" in the config needs --distribution segmented (or omit --distribution)');
 const persona = wtpRange ? { wtpRange } : {};
+const wtpLabel = () => {
+  if (wtpInfo) return 'observed WTP';
+  if (wtpDistribution === 'segmented') return `segmented WTP (${segments.length} segments)`;
+  const w = wtpRange || [30, 80];
+  return wtpDistribution === 'lognormal' ? `lognormal WTP P5–P95 $${w[0]}–$${w[1]}` : `WTP $${w[0]}–$${w[1]}`;
+};
+const segmentLine = g => `  ${String(g.name).padEnd(18)} ${(Math.round(g.share * 1000) / 10 + '%').padStart(6)} of market · ${g.pmfScore.toFixed(1)}% buy`;
 
 // ---- Subcommand: sweep -------------------------------------------------------
 const breakEvenLine = (units, margin) => units === null
@@ -158,7 +206,7 @@ function main() {
 
     let res;
     try {
-      res = sweepPrices({ minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpSamples, wtpSmoothing });
+      res = sweepPrices({ minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments });
     } catch (e) {
       fail(e.message);
     }
@@ -209,8 +257,7 @@ function main() {
     const maxVal = Math.max(...res.points.map(p => p[metric]), 0);
     const BAR = 24;
 
-    const w = wtpRange || [30, 80];
-    console.log(`Price sweep $${minPrice}–$${maxPrice} · ${res.points.length} prices · ${runs} runs × ${numAgents} agents · ${wtpInfo ? 'observed WTP' : `WTP $${w[0]}–$${w[1]}`}` +
+    console.log(`Price sweep $${minPrice}–$${maxPrice} · ${res.points.length} prices · ${runs} runs × ${numAgents} agents · ${wtpLabel()}` +
       (hasCost ? ` · cost ${money(unitCost)}` : '') + (features ? ` · features: ${features.join(', ')}` : ''));
     printWtpInfo();
     console.log('');
@@ -248,6 +295,10 @@ function main() {
       console.log(`Spread at $${bestPoint.price} (${metric === 'expectedProfit' ? 'profit' : 'revenue'} per potential customer): ${band(g, money)}`);
       console.log(`  ↳ varies across ${runs} simulated cohorts of ${numAgents} agents; it does not include uncertainty in your WTP assumption.`);
     }
+    if (bestPoint.segments) {
+      console.log(`By segment at $${bestPoint.price}:`);
+      bestPoint.segments.forEach(g => console.log(`  ${String(g.name).padEnd(18)} ${g.pmfScore.toFixed(1)}% buy`));
+    }
     endNotes.forEach(n => console.log(n));
     console.log(`(Base seed ${seed === undefined ? 1 : seed}: the sweep is reproducible)`);
     return;
@@ -263,7 +314,7 @@ function main() {
   const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 1;
 
   if (runs > 1) {
-    const mc = runMonteCarlo({ price, tolerance, persona, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, runs, numAgents });
+    const mc = runMonteCarlo({ price, tolerance, persona, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, runs, numAgents, wtpDistribution, segments });
     if (machine) printWtpInfo();
     if (format === 'json') {
       console.log(JSON.stringify({ ...mc, wtp: wtpInfo }, null, 2));
@@ -276,7 +327,7 @@ function main() {
     } else {
       console.log(`Price: $${price}`);
       if (features) console.log(`Features: ${features.join(', ')}`);
-      if (wtpRange) console.log(`Simulated WTP: $${wtpRange[0]}–$${wtpRange[1]}`);
+      if (wtpRange || wtpDistribution) console.log(`Simulated WTP: ${wtpLabel().replace(/^WTP /, '').replace(' WTP', '')}`);
       printWtpInfo();
       console.log(`Runs: ${runs} × ${mc.numAgents} agents`);
       console.log(`PMF Score: ${pct(mc.pmfScore.mean)} mean (${band(mc.pmfScore, pct)})`);
@@ -301,7 +352,7 @@ function main() {
     return;
   }
 
-  const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, numAgents });
+  const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, numAgents, wtpDistribution, segments });
   if (machine) printWtpInfo();
   if (format === 'json') {
     const { agentDetails, ...summary } = r;
@@ -319,11 +370,12 @@ function main() {
   }
   console.log(`Price: $${price}`);
   if (features) console.log(`Features: ${features.join(', ')}`);
-  if (wtpRange) console.log(`Simulated WTP: $${wtpRange[0]}–$${wtpRange[1]}`);
+  if (wtpRange || wtpDistribution) console.log(`Simulated WTP: ${wtpLabel().replace(/^WTP /, '').replace(' WTP', '')}`);
   printWtpInfo();
   console.log(`PMF Score: ${r.pmfScore}%`);
   console.log(`Buy: ${r.buyCount} of ${r.totalAgents} agents (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
   console.log(`Quality Score: ${r.qualityScore}%`);
+if (r.segmentBreakdown) { console.log('By segment:'); r.segmentBreakdown.forEach(g => console.log(segmentLine(g))); }
   console.log(`Expected revenue per potential customer: ${money(r.expectedRevenue)}`);
   if (unitCost !== undefined) {
     console.log(`Expected profit per potential customer: ${money(r.expectedProfit)} (unit margin ${money(price - unitCost)})`);
@@ -338,4 +390,9 @@ function main() {
     : '(Stochastic result: varies between runs; use --seed N to fix it)');
 }
 
-main();
+try {
+  main();
+} catch (e) {
+  if (e instanceof RangeError || e instanceof TypeError) fail(e.message);
+  throw e;
+}

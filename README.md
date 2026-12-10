@@ -31,6 +31,7 @@ The recording above is the real output of one command. From the terminal or as a
 - **Sweep prices** and find the best one for **revenue** and for **profit** (they are usually different): [`abs sweep`](#price-sweep-abs-sweep).
 - **Include your economics**: unit cost, fixed cost, market size, with **break-even units** and the **probability of recovering the investment**: [fixed costs](#fixed-costs-and-break-even---fixed-cost---market-size).
 - **See the spread**, not just an average: P10 / P50 / P90 across simulated groups of customers: [spread](#spread-p10--p50--p90---runs).
+- **Model a realistic market**: right-skewed WTP and customer segments: [lognormal and segments](#realistic-markets-lognormal-and-segments---distribution---config).
 - **Calibrate with your own survey answers** instead of an assumed range: [`--wtp-file`](#calibrate-with-your-real-data---wtp-file).
 - **Test which features matter**: [effect of features](#effect-of-features).
 - **Pipe the results** as `json` or `csv`, and get reproducible runs with `--seed`.
@@ -66,6 +67,7 @@ node src/cli.js 49 --seed 42                         # reproducible result
 node src/cli.js sweep 20 100 --cost 20               # price curve and optimal price
 node src/cli.js 49 --runs 200 --cost 20 --seed 1     # P10/P50/P90 across 200 simulated cohorts
 node src/cli.js 49 --cost 20 --fixed-cost 5000 --market-size 1000   # break-even and net profit
+node src/cli.js --config examples/market.json        # market segments from a JSON file
 node src/cli.js sweep 20 100 --cost 20 --format csv  # machine-readable output (also json)
 ```
 
@@ -201,6 +203,54 @@ WTP data: examples/wtp-survey.csv · column "wtp" · n=40 · median $7.50 · 10t
 - With fewer than 20 answers the CLI warns that the curve is coarse; with fewer than 5 it refuses.
 - **`examples/wtp-survey.csv` is synthetic** (40 made-up answers); replace it with your data.
 - Note: what people *say* they would pay usually exceeds what they actually pay. Use it to compare prices with each other, not as a sales forecast.
+
+### Realistic markets: lognormal and segments (`--distribution`, `--config`)
+
+A uniform WTP says every price in the range is equally common. Real markets are lumpier: most customers pay around a typical price, and a few pay much more. Two options make the simulated market look more like yours:
+
+- **`--distribution lognormal`**: right-skewed WTP. `--wtp MIN,MAX` is then read as the **5th and 95th percentiles** (so 90% of customers fall inside the range and a few sit far above it). Needs `MIN > 0`.
+- **Segments** (`--distribution segmented`, defined in a `--config` JSON file): groups with their own size and WTP range, for example *price-sensitive*, *standard* and *premium*. Each segment can also set its own `toleranceMultiplier`, `featuresNeeded` and `distribution`. Shares are normalized, so they do not have to add up to 1.
+
+`examples/market.json` (made-up numbers; replace them with what you know):
+
+```json
+{
+  "_comment": "Example market with three customer segments. The numbers are made up: replace them with what you know about your customers.",
+  "cost": 20,
+  "fixedCost": 5000,
+  "marketSize": 1000,
+  "sweep": { "min": 20, "max": 100, "step": 10 },
+  "segments": [
+    { "name": "price-sensitive", "share": 0.5,  "wtpRange": [10, 35] },
+    { "name": "standard",        "share": 0.35, "wtpRange": [30, 70] },
+    { "name": "premium",         "share": 0.15, "wtpRange": [60, 150], "toleranceMultiplier": 1.5 }
+  ]
+}
+```
+
+```bash
+node src/cli.js 49 --config examples/market.json --seed 1
+```
+
+```
+Price: $49
+Simulated WTP: segmented (3 segments)
+PMF Score: 30%
+Buy: 9 of 30 agents (maybe: 10, no-buy: 11)
+Quality Score: 63.51%
+By segment:
+  price-sensitive       50% of market · 0.0% buy
+  standard              35% of market · 36.4% buy
+  premium               15% of market · 100.0% buy
+Expected revenue per potential customer: $14.70
+Expected profit per potential customer: $8.70 (unit margin $29.00)
+Break-even: 173 units (unit margin $29.00, fixed cost $5,000.00)
+```
+
+- **`--config FILE.json`** accepts the same options as the flags (`price`, `tolerance`, `sweep: {min, max, step}`, `features`, `wtp`, `cost`, `fixedCost`, `marketSize`, `seed`, `runs`, `format`, `distribution`, ...). **Flags override the file**, and keys starting with `_` are ignored (use them for notes). Unknown keys are rejected so typos do not pass silently.
+- Single-price and sweep modes print a **per-segment breakdown**, which is often the real insight: here the premium segment keeps buying at any price while the price-sensitive one never does, so the demand curve has a plateau instead of falling smoothly.
+- In code: `wtpDistribution: 'lognormal' | 'segmented'` and `segments: [...]` work in `runAbsSimulation`, `quickValidate`, `runMonteCarlo` and `sweepPrices`; results include `segmentBreakdown`, and sweep points include `segments`.
+- Default stays `uniform`, so existing results do not change. These distributions are still **your assumptions**: sensitivity analysis applies here too.
 
 ### What the simulator does not do (yet)
 
@@ -409,7 +459,7 @@ Since the result is random, **run it several times**, use `--seed` or raise `num
 
 ### Model limitations
 
-- Agents are synthetic and independent; WTP follows a uniform distribution over the range you give (or the survey answers you provide).
+- Agents are synthetic and independent; WTP follows the distribution you choose (uniform by default, lognormal, segments, or your survey answers).
 - Tolerance grows with the agent's WTP (those who pay more are more flexible).
 - Agents need features from the `Feature A` … `Feature E` catalog (or those in your `persona`); there are no real feature semantics.
 - It is a tool for exploring scenarios, not a substitute for talking to customers.

@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.7.0
 
 ### New
 - **`--agents N`**: agents per simulated cohort for single-price, `--runs` and `sweep` (default 30, so existing results do not change; maximum 1,000,000). `quickValidate` accepts `numAgents`. More agents narrow the P10–P90 band (README has a measured table).
+- **`--distribution uniform|lognormal|segmented`** / `wtpDistribution`: right-skewed WTP (the range is the 5th–95th percentile) and segmented markets. Default stays `uniform`, so existing results are unchanged.
+- **Segments**: `segments: [{ name, share, wtpRange, distribution?, toleranceMultiplier?, featuresNeeded? }]`; results include `segmentBreakdown`, sweep points include `segments`, and the CLI prints a per-segment breakdown.
+- **`--config FILE.json`**: all options plus `segments`, `price`, `tolerance` and `sweep`; flags override the file; unknown keys are rejected, keys starting with `_` are notes. `examples/market.json` added.
+- `agentDetailLimit` option: return the real WTP, decision and (for segments) segment of every agent, not just the first 10.
+- Engine errors in the CLI are reported as a message instead of a stack trace.
 
 ## 2.6.0
 
