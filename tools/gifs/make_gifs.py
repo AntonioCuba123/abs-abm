@@ -138,7 +138,7 @@ def mini(d, cx, cy, s, i, shirt, alpha=1.0):
 MOOD = {"b": ("smile", GRN), "m": ("flat", AMB), "n": ("frown", RED)}
 
 # ---- terminal
-SYMS = set("◀↳✓")
+SYMS = set("◀↳✓✘✔≈⚠")
 def put_line(d, x, y, ln, color, f=f_mono):
     for ch in ln:
         if ord(ch) >= 0x1F000:   # emoji in the CLI/example output: draw with the emoji font
@@ -654,6 +654,11 @@ def s_license(d, t):
         for j, ln in enumerate(wrap(d, b, f_small, 440)): d.text((x + 32, y + 120 + j * 34), ln, font=f_small, fill=fade(INK, a))
     caption(d, t, 3.4, "github.com/AntonioCuba123/abs-abm", SOFT, y=560)
 
+CHK_STEPS = [("node src/cli.js check 49 --buyers 31 --total 200", cli("check", "49", "--buyers", "31", "--total", "200"))]
+def s_check(d, t):
+    head(d, t, "Check against reality", "Does the simulation agree with what happened?")
+    terminal(d, t, CHK_STEPS, "abs-abm: the real CLI output", y0=118, h=470, line_dt=0.3)
+    caption(d, t, term_len(CHK_STEPS, line_dt=0.3), "Real conversion far below the simulation: the WTP assumption was too high. It says by how much.", AMB, y=620)
 def s_sensitivity(d, t):
     head(d, t, "Sensitivity to your WTP assumption", "Which price survives being wrong?")
     G = D["sensGrid"]; xs = G["prices"]
@@ -689,7 +694,7 @@ JOBS = {
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

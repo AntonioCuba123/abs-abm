@@ -178,6 +178,43 @@ How to read it: going from $8 to $9 gives **~2% more profit** (3.46 → 3.53) bu
 
 If the optimum moves that much, **do not decide with the simulator**: use it to pick 2 or 3 prices and test them with real customers (a week at each price, or a limited offer).
 
+### Check against reality: does the simulation agree with what happened? (`abs check`)
+
+![A real conversion of 15.5% against the simulated 58-66%, and the WTP that would explain it](docs/check.gif)
+
+Once you have run an offer, tell the simulator what really happened: how many of the people who **saw the price** bought. It simulates many groups of that same size under your WTP assumption and places your real result among them.
+
+```bash
+node src/cli.js check 49 --buyers 31 --total 200
+```
+
+```
+Check at $49: 31 of 200 bought (15.5%, 95% interval 11.1%–21.2%)
+Simulated: 61.8% on average; 200 cohorts of 200 people range 58.0%–66.5% (P10–P90) · WTP $30–$80
+
+✘ Mismatch: your real conversion is below almost every simulated cohort (percentile 0, p < 0.01).
+  To reproduce it, the willingness to pay would have to be about 0.68× your assumption (plausible 0.66–0.71×).
+  For example --wtp 20.39,54.37 instead of 30,80.
+  It can also be the audience (not all were real prospects), trust or timing, or features.
+
+What to verify with real people: the WTP range (how much they would pay) and who actually saw the offer.
+```
+
+If the real result fits, you get a green light (it does not prove the model, only that your assumption does not contradict what you saw):
+
+```
+Check at $49: 120 of 200 bought (60.0%, 95% interval 53.1%–66.5%)
+Simulated: 61.8% on average; 200 cohorts of 200 people range 58.0%–66.5% (P10–P90) · WTP $30–$80
+
+✔ Consistent: your real conversion falls inside what the simulation produces (percentile 28).
+  This does not prove the model is right, only that your WTP assumption does not contradict what you saw.
+```
+
+- **Verdict**: *consistent* (p ≥ 0.10), *borderline* (p < 0.10) or *mismatch* (p < 0.01), from where the real conversion sits among the simulated groups (two-sided). The simulated groups have the same size as `--total`, so a small sample is judged with the noise it deserves.
+- **Calibration**: how much higher or lower the WTP would have to be to reproduce the real conversion (a multiplier on your assumption, with a 95% interval from the real sample, and the equivalent `--wtp` range). It works with `--wtp`, `--distribution`, segments (`--config`) and survey data (`--wtp-file`, scaled).
+- At 0% or 100% real conversion no single WTP reproduces it; the output says it is a floor or a ceiling instead of inventing a number.
+- Use people who really saw the offer as `--total`. The simulator only counts "can afford it and gets the features"; real conversion also loses people to traffic quality, trust and timing, so a mismatch is a reason to look, not proof that the WTP is wrong.
+- In code: `checkObserved({ price, buyers, total, wtpRange, ... })` returns `observed`, `simulated`, `percentile`, `pValue`, `verdict`, `direction` and `calibration`. `--format json|csv` give every number.
 ### Sensitivity grid: which price survives a wrong assumption (`--wtp-grid`)
 
 ![The same profit curves under three WTP ranges, with the price that holds up in the worst case and the one with the least regret](docs/sensitivity.gif)
