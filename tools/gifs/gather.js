@@ -59,6 +59,14 @@ D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featur
   D.switch = { off: pts(sw(o)), on: pts(sw({ ...o, switchingCost: 20, incumbentShare: 0.6 })) };
 }
 
+// Lifetime value at $29 (cost $6, CAC $80, 12 months) for several monthly churn rates
+{
+  D.ltv = [0.02, 0.05, 0.1, 0.2].map(churn => {
+    const l = run({ price: 29, numAgents: 2000, seed: 3, wtpRange: [30, 80], unitCost: 6, churn, cac: 80 }).lifetime;
+    return { churn, ltv: l.ltv, ratio: l.ltvToCac, payback: l.paybackMonths, months: l.expectedMonths };
+  });
+}
+
 // Weighted and must-have features at $40 (WTP $30-80), 10000 agents, same seed
 {
   const f = o => run({ price: 40, numAgents: 10000, seed: 3, wtpRange: [30, 80], ...o }).pmfScore;

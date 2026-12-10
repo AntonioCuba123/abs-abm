@@ -24,6 +24,10 @@ Options:
   --survey gabor-granger|van-westendorp   (with --wtp-file) the file is a pricing survey, not a list of WTP answers
   --feature-weights "Feature A=3,Feature B=1"   how much each feature matters (default 1 each); coverage is weighted
   --must-have "Feature A,Feature B"   deal-breakers: whoever needs one you do not offer never buys (needs --features)
+  --churn R                          monthly share of customers lost (0-1): turns on the lifetime model (LTV, payback)
+  --horizon MONTHS                   months counted for the lifetime value (default 12; needs --churn)
+  --discount R                       monthly discount rate for the lifetime value (default 0; needs --churn)
+  --cac N                            acquisition cost per buyer: adds LTV/CAC and the payback period (needs --churn)
   --switching-cost N                 cost for someone who uses an alternative today to move to yours (adds to the price they face)
   --incumbent-share S                fraction (0-1) who use an alternative today (default 1 once --switching-cost is set)
   --incumbent-price N                what they stop paying for the alternative if they switch (lowers the price they face)
@@ -52,6 +56,7 @@ Examples:
   abs sweep 4 18 --cost 3 --wtp-grid "6,12;5,15;4,18"   # which price survives a wrong WTP assumption?
   abs survey van-westendorp answers.csv         # classic price points from a Van Westendorp survey
   abs sweep 20 80 --wtp-file gg.csv --survey gabor-granger --cost 5   # simulate from a Gabor-Granger survey
+  abs 29 --cost 6 --churn 0.05 --cac 80 --market-size 5000 --fixed-cost 20000   # subscription: LTV, payback, net profit over 12 months
   abs 49 --switching-cost 20 --incumbent-share 0.6   # 60% use an alternative and pay $20 to switch
   abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file`;
 
@@ -75,7 +80,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have', '--churn', '--horizon', '--discount', '--cac']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -106,7 +111,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have', churn: 'churn', horizon: 'horizon', discount: 'discount', cac: 'cac' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k === 'wtpGrid') {
@@ -169,13 +174,25 @@ if (opts['must-have'] !== undefined) {
   if (mustHave.length === 0) fail('--must-have needs at least one feature');
 }
 if ((featureWeights || mustHave) && !features) fail('--feature-weights and --must-have need --features: without declared features they are not evaluated');
-const marketOpts = { switchingCost, incumbentShare, incumbentPrice, featureWeights, mustHave };
+const churn = opts.churn !== undefined ? num(opts.churn, '--churn', { exclusive: false }) : undefined;
+if (churn !== undefined && churn > 1) fail('--churn must be between 0 and 1 (monthly share of customers lost, e.g. 0.05 for 5%)');
+const horizon = opts.horizon !== undefined ? num(opts.horizon, '--horizon', { integer: true }) : undefined;
+if (horizon !== undefined && horizon > 600) fail('--horizon must be at most 600 months');
+const discount = opts.discount !== undefined ? num(opts.discount, '--discount', { exclusive: false }) : undefined;
+const cac = opts.cac !== undefined ? num(opts.cac, '--cac', { exclusive: false }) : undefined;
+if (churn === undefined && (horizon !== undefined || discount !== undefined || cac !== undefined)) fail('--horizon, --discount and --cac need --churn: the lifetime model starts from the monthly churn rate');
+const marketOpts = { switchingCost, incumbentShare, incumbentPrice, featureWeights, mustHave, churn, horizon, discount, cac };
 const hasSwitching = switchingCost !== undefined || incumbentShare !== undefined || incumbentPrice !== undefined;
 const MAX_AGENTS = 1000000;
 const numAgents = opts.agents !== undefined ? num(opts.agents, '--agents', { integer: true }) : 30;
 if (numAgents > MAX_AGENTS) fail(`--agents must be at most ${MAX_AGENTS}`);
 const marketSize = opts['market-size'] !== undefined ? num(opts['market-size'], '--market-size', { integer: true }) : undefined;
 const hasNet = marketSize !== undefined && (unitCost !== undefined || fixedCost !== undefined);
+const lifeLines = lt => {
+  const lines = [`Lifetime (churn ${Math.round(lt.churn * 1000) / 10}% a month, ${lt.horizon} months${lt.discount ? `, discount ${Math.round(lt.discount * 1000) / 10}% a month` : ''}): ${money(lt.ltv)} per buyer, ${lt.expectedMonths} months on average`];
+  if (lt.cac !== undefined) lines.push(`  CAC ${money(lt.cac)}: ` + (lt.ltvToCac === null ? 'free acquisition' : `LTV/CAC ${lt.ltvToCac.toFixed(1)}`) + (lt.paybackMonths === null ? ', never pays back within the horizon' : lt.paybackMonths === 0 ? '' : `, pays back in ${lt.paybackMonths} month${lt.paybackMonths === 1 ? '' : 's'}`) + (lt.ltvToCac !== null && lt.ltvToCac < 1 ? '  ⚠ each buyer costs more than they return' : ''));
+  return lines;
+};
 // Observed WTP data (calibration)
 const SURVEY_TYPES = { 'gabor-granger': 'gabor-granger', gg: 'gabor-granger', 'van-westendorp': 'van-westendorp', vw: 'van-westendorp' };
 const surveyType = opts.survey === undefined ? undefined : SURVEY_TYPES[String(opts.survey).toLowerCase()];
@@ -510,6 +527,7 @@ function main() {
         fixedCost !== undefined ? ['break_even_units'] : [],
         marketSize !== undefined ? ['expected_buyers'] : [],
         hasNet ? ['expected_net_profit', 'prob_break_even'] : [],
+        res.best.lifetime ? ['ltv', 'lifetime_profit_per_customer'] : [],
         ['best_revenue'], hasCost ? ['best_profit'] : []);
       console.log(cols.join(','));
       for (const p of res.points) {
@@ -519,6 +537,7 @@ function main() {
           fixedCost !== undefined ? [p.breakEvenUnits ?? ''] : [],
           marketSize !== undefined ? [p.expectedBuyers] : [],
           hasNet ? [p.expectedNetProfit, p.probBreakEven] : [],
+          res.best.lifetime ? [p.lifetime.ltv, p.lifetime.profitPerCustomer] : [],
           [p.price === bestRev], hasCost ? [p.price === bestProfit] : []);
         console.log(row.map(csvCell).join(','));
       }
@@ -554,6 +573,11 @@ function main() {
     }
     if (res.plateau.min !== null) {
       console.log(`Near-optimal zone (≥98% of max ${hasCost ? 'profit' : 'revenue'}): $${res.plateau.min}–$${res.plateau.max}`);
+    }
+    if (res.best.lifetime) {
+      const b = res.best.lifetime;
+      console.log(`Price that maximizes lifetime profit: $${b.price}  (${money(b.lifetime.profitPerCustomer)} per potential customer over ${b.lifetime.horizon ?? horizon ?? 12} months; LTV ${money(b.lifetime.ltv)} per buyer)`);
+      if (b.lifetime.profitPerCustomer <= 0) console.log('⚠ No price in this range makes money over the horizon with this churn and CAC.');
     }
     const bestPoint = hasCost && !noProfit ? res.best.profit : res.best.revenue;
     if (hasNet) {
@@ -612,6 +636,11 @@ function main() {
       }
       if (fixedCost !== undefined) console.log(breakEvenLine(mc.breakEvenUnits, price - (unitCost ?? 0)));
     if (marketSize !== undefined) console.log(`Expected buyers: ${int(mc.expectedBuyers.mean)} of ${int(marketSize)} mean (${band(mc.expectedBuyers, int)})`);
+    if (mc.lifetime) {
+      for (const l of lifeLines(mc.lifetime)) console.log(l);
+      console.log(`Profit per potential customer over the horizon: ${money(mc.lifetime.profitPerCustomer.mean)} mean (${band(mc.lifetime.profitPerCustomer, money)})`);
+      if (mc.lifetime.netProfit) console.log(`Lifetime net profit: ${money(mc.lifetime.netProfit.mean)} mean (${band(mc.lifetime.netProfit, money)}); covers the fixed cost in ${Math.round(mc.lifetime.probBreakEven * 100)}% of simulated cohorts`);
+    }
     if (hasNet) {
       console.log(`Expected net profit: ${money(mc.expectedNetProfit.mean)} mean (${band(mc.expectedNetProfit, money)})`);
       console.log(`Probability of covering the fixed cost: ${Math.round(mc.probBreakEven * 100)}% of simulated cohorts`);
@@ -635,8 +664,8 @@ function main() {
     return;
   }
   if (format === 'csv') {
-    const cols = ['price', 'pmf_score', 'buy', 'maybe', 'no_buy', 'total_agents', 'quality_score', 'expected_revenue'].concat(unitCost !== undefined ? ['expected_profit'] : [], fixedCost !== undefined ? ['break_even_units'] : [], marketSize !== undefined ? ['expected_buyers'] : [], hasNet ? ['expected_net_profit', 'breaks_even'] : []);
-    const row = [price, r.pmfScore, r.buyCount, r.maybeCount, r.noBuyCount, r.totalAgents, r.qualityScore, r.expectedRevenue].concat(unitCost !== undefined ? [r.expectedProfit] : [], fixedCost !== undefined ? [r.breakEvenUnits ?? ''] : [], marketSize !== undefined ? [r.expectedBuyers] : [], hasNet ? [r.expectedNetProfit, r.breaksEven] : []);
+    const cols = ['price', 'pmf_score', 'buy', 'maybe', 'no_buy', 'total_agents', 'quality_score', 'expected_revenue'].concat(unitCost !== undefined ? ['expected_profit'] : [], fixedCost !== undefined ? ['break_even_units'] : [], marketSize !== undefined ? ['expected_buyers'] : [], hasNet ? ['expected_net_profit', 'breaks_even'] : [], r.lifetime ? ['ltv', 'lifetime_profit_per_customer'] : []);
+    const row = [price, r.pmfScore, r.buyCount, r.maybeCount, r.noBuyCount, r.totalAgents, r.qualityScore, r.expectedRevenue].concat(unitCost !== undefined ? [r.expectedProfit] : [], fixedCost !== undefined ? [r.breakEvenUnits ?? ''] : [], marketSize !== undefined ? [r.expectedBuyers] : [], hasNet ? [r.expectedNetProfit, r.breaksEven] : [], r.lifetime ? [r.lifetime.ltv, r.lifetime.profitPerCustomer] : []);
     console.log(cols.join(','));
     console.log(row.map(csvCell).join(','));
     if (unitCost !== undefined && price < unitCost) console.error('⚠ The price is below the cost: every sale loses money.');
@@ -669,6 +698,11 @@ if (r.segmentBreakdown) { console.log('By segment:'); r.segmentBreakdown.forEach
   if (marketSize !== undefined) console.log(`Expected buyers: ${int(r.expectedBuyers)} of ${int(marketSize)} potential customers`);
   if (hasNet) console.log(`Expected net profit: ${money(r.expectedNetProfit)}` + (fixedCost !== undefined ? (r.breaksEven ? ' → covers the fixed cost' : ' → does NOT cover the fixed cost') : ''));
   else if (fixedCost !== undefined) console.log('  Add --market-size to compare break-even units with expected buyers.');
+  if (r.lifetime) {
+    for (const l of lifeLines(r.lifetime)) console.log(l);
+    console.log(`Profit per potential customer over the horizon: ${money(r.lifetime.profitPerCustomer)}` + (r.lifetime.netProfit !== undefined ? `; net of the fixed cost with ${int(marketSize)} potential customers: ${money(r.lifetime.netProfit)}` + (fixedCost !== undefined ? (r.lifetime.breaksEven ? ' → covers it' : ' → does NOT cover it') : '') : ''));
+    if (unitCost === undefined) console.log('  (no --cost: the lifetime value is revenue; add --cost for margin)');
+  }
   console.log(seed !== undefined
     ? `(Seed ${seed}: the result is reproducible)`
     : '(Stochastic result: varies between runs; use --seed N to fix it)');

@@ -231,6 +231,10 @@ function shuffle(list, rng) {
  * @param {number} [config.marketSize] - Number of potential customers (integer >= 1). Adds `expectedBuyers`, and `expectedNetProfit` / `breaksEven` with a cost
  * @param {object} [config.featureWeights] - How much each feature matters: { 'Feature A': 3, ... } (>= 0; unlisted features weigh 1). Coverage is weighted by it. Needs featuresOffered
  * @param {string[]} [config.mustHave] - Features that are deal-breakers: an agent who needs one you do not offer never buys. Needs featuresOffered
+ * @param {number} [config.churn] - Monthly share of customers lost (0-1). Turns on the lifetime model: the price is paid every month while they stay
+ * @param {number} [config.horizon=12] - Months counted for the lifetime value (integer 1-600). Needs churn
+ * @param {number} [config.discount=0] - Monthly discount rate for the lifetime value (>= 0). Needs churn
+ * @param {number} [config.cac] - Acquisition cost per buyer (>= 0): adds LTV/CAC and the payback period. Needs churn
  * @param {number} [config.switchingCost] - One-off cost (in price units) for a customer who uses an alternative today to move to yours (>= 0)
  * @param {number} [config.incumbentShare=1] - Fraction (0-1) of customers who use an alternative today; the rest decide on price alone
  * @param {number} [config.incumbentPrice=0] - What an alternative's user stops paying if they switch (>= 0); lowers their effective price
@@ -260,6 +264,7 @@ function runAbsSimulation(config = {}) {
   const { fixedCost, marketSize } = config;
   validateBusiness(fixedCost, marketSize);
   const switching = validateSwitching(config);
+  const life = validateLifetime(config);
   const knownFeatures = new Set([...FEATURE_POOL, ...(config.persona?.featuresNeeded ?? []), ...(Array.isArray(config.segments) ? config.segments.flatMap(g => g?.featuresNeeded ?? []) : []), ...(Array.isArray(config.featuresOffered) ? config.featuresOffered : [])]);
   const featureModel = validateFeatureModel(config, knownFeatures);
   // Own random stream for "who uses an alternative": the WTP and feature draws are identical with or without it
@@ -462,6 +467,7 @@ function runAbsSimulation(config = {}) {
     ...(segmentDefs && { segmentBreakdown }),
     ...(incumbentBreakdown && { incumbentBreakdown }),
     ...(featureBreakdown && { featureBreakdown }),
+    ...(life && { lifetime: { churn: life.churn, horizon: life.horizon, discount: life.discount, ...(life.cac !== undefined && { cac: life.cac }), ...computeLifetime({ price, unitCost, life, buyRate: buyCount / numAgents, marketSize, fixedCost }) } }),
     buyCount,
     maybeCount,
     noBuyCount,
@@ -501,6 +507,10 @@ function runAbsSimulation(config = {}) {
  * @param {object[]} [options.segments] - Segments for 'segmented' (see runAbsSimulation)
  * @param {object} [options.featureWeights] - How much each feature matters (see runAbsSimulation)
  * @param {string[]} [options.mustHave] - Deal-breaker features (see runAbsSimulation)
+ * @param {number} [options.churn] - Monthly churn (0-1): turns on the lifetime model (see runAbsSimulation)
+ * @param {number} [options.horizon] - Months for the lifetime value (default 12)
+ * @param {number} [options.discount] - Monthly discount rate
+ * @param {number} [options.cac] - Acquisition cost per buyer
  * @param {number} [options.switchingCost] - Cost for someone who uses an alternative today to switch to yours (see runAbsSimulation)
  * @param {number} [options.incumbentShare] - Fraction of customers who use an alternative today (default 1 once switching is set)
  * @param {number} [options.incumbentPrice] - What they stop paying for the alternative
@@ -521,6 +531,10 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     segments: options.segments,
     featureWeights: options.featureWeights,
     mustHave: options.mustHave,
+    churn: options.churn,
+    horizon: options.horizon,
+    discount: options.discount,
+    cac: options.cac,
     switchingCost: options.switchingCost,
     incumbentShare: options.incumbentShare,
     incumbentPrice: options.incumbentPrice,
@@ -623,6 +637,58 @@ function computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate }) {
   return out;
 }
 
+/**
+ * Validates the retention options: `churn` (share of customers lost each month, 0-1) switches the model on;
+ * `horizon` (months, integer 1-600, default 12), `discount` (monthly rate >= 0, default 0) and `cac`
+ * (acquisition cost per buyer, >= 0) refine it. Returns null when none is given.
+ */
+function validateLifetime({ churn, horizon, discount, cac }) {
+  if (churn === undefined && horizon === undefined && discount === undefined && cac === undefined) return null;
+  if (churn === undefined) throw new TypeError('horizon, discount and cac need churn: the lifetime model starts from the monthly churn rate');
+  if (!Number.isFinite(churn) || churn < 0 || churn > 1) throw new RangeError(`invalid churn: ${churn}. Must be between 0 and 1 (monthly share of customers lost)`);
+  const h = horizon ?? 12, d = discount ?? 0;
+  if (!Number.isInteger(h) || h < 1 || h > 600) throw new RangeError(`invalid horizon: ${horizon}. Must be an integer of months between 1 and 600`);
+  if (!Number.isFinite(d) || d < 0) throw new RangeError(`invalid discount: ${discount}. Must be a monthly rate >= 0`);
+  if (cac !== undefined && (!Number.isFinite(cac) || cac < 0)) throw new RangeError(`invalid cac: ${cac}. Must be a number >= 0`);
+  return { churn, horizon: h, discount: d, cac };
+}
+
+/**
+ * Lifetime value of a subscription-style offer (the price is paid at the start of each month while the
+ * customer stays): a buyer pays month 0, and each month survives with probability (1 - churn), until `horizon`.
+ *
+ * Per buyer: `expectedMonths` (undiscounted), `ltv` (margin x discounted months), `ltvToCac` and `paybackMonths`
+ * (first month in which the cumulative margin covers `cac`; null if never within the horizon).
+ * Per potential customer: `profitPerCustomer` = buyRate x (ltv - cac). With `marketSize`: `netProfit` and
+ * `breaksEven` over the horizon (after `fixedCost`).
+ */
+function computeLifetime({ price, unitCost, life, buyRate, marketSize, fixedCost }) {
+  const { churn, horizon, discount, cac } = life;
+  const margin = price - (unitCost ?? 0);
+  const survive = 1 - churn, q = survive / (1 + discount);
+  const geo = r => (r === 1 ? horizon : (1 - Math.pow(r, horizon)) / (1 - r)); // sum of r^t for t < horizon
+  const ltv = margin * geo(q);
+  const out = { expectedMonths: Math.round(geo(survive) * 100) / 100, ltv: Number(ltv.toPrecision(8)) };
+  if (cac !== undefined) {
+    out.ltvToCac = cac > 0 ? Number((ltv / cac).toPrecision(8)) : null;
+    let n = 0, cum = 0;
+    out.paybackMonths = null;
+    if (cac === 0) out.paybackMonths = 0;
+    else if (margin > 0) {
+      for (; n < horizon; n++) { cum += margin * Math.pow(q, n); if (cum >= cac - 1e-9) { out.paybackMonths = n + 1; break; } }
+    }
+  }
+  const perBuyer = ltv - (cac ?? 0);
+  out.profitPerBuyer = Number(perBuyer.toPrecision(8));
+  out.profitPerCustomer = Number((buyRate * perBuyer).toPrecision(8));
+  if (marketSize !== undefined) {
+    const net = marketSize * buyRate * perBuyer - (fixedCost ?? 0);
+    out.netProfit = Number(net.toPrecision(8));
+    out.breaksEven = net >= -1e-9;
+  }
+  return out;
+}
+
 const round2 = x => Math.round(x * 100) / 100;
 /** Significant digits (not fixed decimals): sub-cent prices or revenues are not zeroed out. */
 const sig = x => Number(x.toPrecision(8));
@@ -658,6 +724,9 @@ function runMonteCarlo(config = {}) {
   const revenue = [];
   const profit = [];
   const net = [];
+  const life = validateLifetime(rest);
+  const lifeProfit = [], lifeNet = [];
+  let lifeBreakEvens = 0, lifeFixed;
   const rates = []; // unrounded buyer share of each cohort
   let breakEvens = 0;
   let price;
@@ -673,6 +742,11 @@ function runMonteCarlo(config = {}) {
     if (rest.unitCost !== undefined) profit.push((price - rest.unitCost) * rate);
     const eco = computeEconomics({ price, unitCost: rest.unitCost, fixedCost, marketSize, buyRate: rate });
     if (eco.expectedNetProfit !== undefined) { net.push(eco.expectedNetProfit); if (eco.breaksEven) breakEvens++; }
+    if (life) {
+      const lt = computeLifetime({ price, unitCost: rest.unitCost, life, buyRate: rate, marketSize, fixedCost });
+      lifeProfit.push(lt.profitPerCustomer); lifeFixed = lt;
+      if (lt.netProfit !== undefined) { lifeNet.push(lt.netProfit); if (lt.breaksEven) lifeBreakEvens++; }
+    }
   }
   const summary = (values, round) => ({ mean: round(values.reduce((a, b) => a + b, 0) / values.length), ...spread(values, round) });
   const out = { runs, numAgents, price, pmfScore: summary(pmf, round2), expectedRevenue: summary(revenue, sig) };
@@ -685,6 +759,11 @@ function runMonteCarlo(config = {}) {
       out.expectedNetProfit = summary(net, sig);
       out.probBreakEven = round2(breakEvens / runs); // share of simulated cohorts that cover the fixed cost
     }
+  }
+  if (life) {
+    const { profitPerCustomer: _p, netProfit: _n, breaksEven: _b, ...perBuyer } = lifeFixed;
+    out.lifetime = { churn: life.churn, horizon: life.horizon, discount: life.discount, ...(life.cac !== undefined && { cac: life.cac }), ...perBuyer, profitPerCustomer: summary(lifeProfit, sig) };
+    if (lifeNet.length) { out.lifetime.netProfit = summary(lifeNet, sig); out.lifetime.probBreakEven = round2(lifeBreakEvens / runs); }
   }
   return out;
 }
@@ -713,6 +792,7 @@ function sweepPrices(options = {}) {
   if (!Number.isFinite(step) || step <= 0) throw new RangeError(`invalid step: ${step}. Must be a number greater than 0`);
   validateRuns(runs, seed);
   validateBusiness(fixedCost, marketSize);
+  const life = validateLifetime(rest);
   const count = Math.floor((maxPrice - minPrice) / step + 1e-9) + 1;
   if (count > 500) throw new RangeError(`Too many prices (${count}). Increase step or reduce the range (maximum 500)`);
 
@@ -754,12 +834,19 @@ function sweepPrices(options = {}) {
       // share of simulated cohorts in which the fixed cost is covered
       point.probBreakEven = round2(rates.filter(x => computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate: x }).breaksEven).length / runs);
     }
+    if (life) {
+      const lt = computeLifetime({ price, unitCost, life, buyRate, marketSize, fixedCost });
+      const { profitPerCustomer, netProfit: _n, breaksEven: _b, ...perBuyer } = lt;
+      point.lifetime = { ...perBuyer, profitPerCustomer, range: { profitPerCustomer: spread(rates.map(x => computeLifetime({ price, unitCost, life, buyRate: x }).profitPerCustomer), sig) } };
+      if (lt.netProfit !== undefined) point.lifetime.netProfit = lt.netProfit;
+    }
     points.push(point);
   }
 
   const argmax = key => points.reduce((b, p) => (p[key] > b[key] ? p : b), points[0]);
   const best = { revenue: argmax('expectedRevenue') };
   if (unitCost !== undefined) best.profit = argmax('expectedProfit');
+  if (life) best.lifetime = points.reduce((b, p) => (p.lifetime.profitPerCustomer > b.lifetime.profitPerCustomer ? p : b), points[0]);
 
   // Near-optimal zone: prices with >= 98% of the maximum of the target metric
   // (profit if there is a cost; otherwise revenue). Only meaningful if the maximum is positive.
@@ -917,4 +1004,4 @@ function sensitivitySweep(options = {}) {
   };
 }
 
-module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, scaleWtpAssumption, computeEconomics, summarizeWtp, UserAgent, createRng, shuffle };
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, scaleWtpAssumption, computeEconomics, computeLifetime, summarizeWtp, UserAgent, createRng, shuffle };
