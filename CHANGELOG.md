@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
 
 ### New
 - **`abs impact <price> --features "A,B"`** and `featureImpact()`: ranks every feature by the change in the share of buyers if you added it (or removed it, for the ones you offer). Variants run on the same simulated customers as the baseline, with a 95% interval across runs and revenue per customer. Honors `--feature-weights` and `--must-have`; table, json and csv output.
