@@ -66,6 +66,14 @@ function createRng(seed) {
   };
 }
 
+const FEATURE_POOL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
+const DEFAULT_WTP_RANGE = [30, 80];
+
+/** Copia mezclada de una lista usando el generador dado (no modifica la original). */
+function shuffle(list, rng) {
+  return [...list].sort(() => 0.5 - rng());
+}
+
 /**
  * Ejecuta la simulación ABM `abs` con configuración de ICP (Ideal Customer Profile)
  * @param {object} [config={}] - Configuración de la simulación (opcional)
@@ -86,58 +94,37 @@ function runAbsSimulation(config = {}) {
   const rng = config.seed !== undefined ? createRng(config.seed) : Math.random;
 
   // Quick mode defaults - valores por defecto para validación instantánea
-  const defaultConfig = {
-    price: config.price || 49,        // Precio típico SaaS
-    featuresOffered: config.featuresOffered || ['Feature A', 'Feature B'], // Features básicas
-    numAgents: config.numAgents || 50,       // 50 agentes = validación rápida
-    // Prioridad: config.wtpRange > persona.wtpRange (ICP) > rango SaaS B2C por defecto
-    wtpRange: config.wtpRange || config.persona?.wtpRange || [30, 80],
-    tolerance: config.tolerance || 15        // Tolerancia moderada
-  };
-  
-  const [wtpMin, wtpMax] = defaultConfig.wtpRange;
+  const price = config.price || 49;                                           // Precio típico SaaS
+  const featuresOffered = config.featuresOffered || ['Feature A', 'Feature B']; // Features básicas
+  const numAgents = config.numAgents || 50;                                   // 50 agentes = validación rápida
+  const tolerance = config.tolerance || 15;                                   // Tolerancia moderada
+  // Prioridad: config.wtpRange > persona.wtpRange (ICP) > rango SaaS B2C por defecto
+  const wtpRange = config.wtpRange || config.persona?.wtpRange || DEFAULT_WTP_RANGE;
+
+  const [wtpMin, wtpMax] = wtpRange;
   if (!Number.isFinite(wtpMin) || !Number.isFinite(wtpMax) || wtpMin < 0 || wtpMin >= wtpMax) {
-    throw new RangeError(`wtpRange inválido: [${defaultConfig.wtpRange}]. Debe ser [min, max] con 0 <= min < max`);
+    throw new RangeError(`wtpRange inválido: [${wtpRange}]. Debe ser [min, max] con 0 <= min < max`);
   }
 
-  // Extender defaults con configuración de persona (ICP)
-  const persona = {
-    wtpRange: config.persona?.wtpRange || [30, 80],
-    featuresNeeded: config.persona?.featuresNeeded,
-    toleranceMultiplier: config.persona?.toleranceMultiplier !== undefined 
-      ? config.persona.toleranceMultiplier 
-      : 1.0
-  };
-  
-  const {
-    price,                  // Precio de la propuesta
-    featuresOffered,        // Features que ofrece la startup
-    numAgents = 50,         // Número de agentes (usuarios tipo)
-    wtpRange = [20, 100],   // Rango de WTP
-    tolerance = 15          // Tolerancia para abs deviations
-  } = defaultConfig;
-  
+  // Perfil de cliente ideal (ICP)
+  const personaFeatures = config.persona?.featuresNeeded;
+  const toleranceMultiplier = config.persona?.toleranceMultiplier ?? 1.0;
+
   // 1. INICIALIZAR Agentes (con configuración de ICP/buyer persona)
   const agents = [];
-  const effectiveWtpRange = persona.featuresNeeded 
-    // Si hay features específicas definidas para la persona, usamos ese rango de WTP
-    ? wtpRange 
-    : wtpRange;
-  
+  const meanWtp = (wtpMin + wtpMax) / 2;
+
   for (let i = 0; i < numAgents; i++) {
-    // Generar WTP aleatorio dentro del rango (considerando la persona/segmento)
-    const wtp = rng() * (effectiveWtpRange[1] - effectiveWtpRange[0]) + effectiveWtpRange[0];
-    
-    // Determinar features needed: si la persona tiene features definidas, usarlas;
-    // Otherwise, features aleatorias típicas
+    // WTP aleatorio dentro del rango del segmento
+    const wtp = rng() * (wtpMax - wtpMin) + wtpMin;
+
+    // Features que necesita: las del ICP si existen; si no, 2-4 aleatorias del catálogo
     let featuresNeeded;
-    if (persona.featuresNeeded && persona.featuresNeeded.length > 0) {
-      // Usar las features definidas para esta persona/ICP
-      featuresNeeded = [...persona.featuresNeeded];
-      // Si se necesita más features, completamos con las posibles
+    if (personaFeatures && personaFeatures.length > 0) {
+      featuresNeeded = [...personaFeatures];
+      // Si el ICP define pocas features, se completan con otras del catálogo
       if (featuresNeeded.length < 2 + Math.floor(rng() * 3)) {
-        const allPossibleFeatures = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
-        const shuffled = allPossibleFeatures.sort(() => 0.5 - rng());
+        const shuffled = shuffle(FEATURE_POOL, rng);
         for (let j = 0; j < 2 + Math.floor(rng() * 3); j++) {
           if (!featuresNeeded.includes(shuffled[j])) {
             featuresNeeded.push(shuffled[j]);
@@ -145,25 +132,17 @@ function runAbsSimulation(config = {}) {
         }
       }
     } else {
-      // Generar features needed aleatorias (número entre 2-5 features típicas)
-      const numFeaturesNeeded = 2 + Math.floor(rng() * 3); // 2, 3, o 4 features
-      const allPossibleFeatures = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
-      // Seleccionar features aleatorias sin repetir
-      const shuffled = allPossibleFeatures.sort(() => 0.5 - rng());
-      featuresNeeded = [];
-      for (let j = 0; j < numFeaturesNeeded; j++) {
-        featuresNeeded.push(shuffled[j]);
-      }
+      const numFeaturesNeeded = 2 + Math.floor(rng() * 3); // 2, 3 o 4 features
+      featuresNeeded = shuffle(FEATURE_POOL, rng).slice(0, numFeaturesNeeded);
     }
-    
+
     // Tolerancia proporcional al WTP, multiplicada por el multiplier de la persona
     // Esto permite ajustar sensibilidad al precio por segmento de cliente
-    const toleranceAgent = tolerance * (wtp / ((wtpRange[0] + wtpRange[1]) / 2)) * persona.toleranceMultiplier;
-    
-    const agent = new UserAgent(i, wtp, featuresNeeded, toleranceAgent);
-    agents.push(agent);
+    const toleranceAgent = tolerance * (wtp / meanWtp) * toleranceMultiplier;
+
+    agents.push(new UserAgent(i, wtp, featuresNeeded, toleranceAgent));
   }
-  
+
   // 2. EVALUACIÓN: Cada agente evalúa la propuesta
   let buyCount = 0;
   let maybeCount = 0;
