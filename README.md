@@ -422,12 +422,58 @@ Break-even: 173 units (unit margin $29.00, fixed cost $5,000.00)
 - In code: `wtpDistribution: 'lognormal' | 'segmented'` and `segments: [...]` work in `runAbsSimulation`, `quickValidate`, `runMonteCarlo` and `sweepPrices`; results include `segmentBreakdown`, and sweep points include `segments`.
 - Default stays `uniform`, so existing results do not change. These distributions are still **your assumptions**: sensitivity analysis applies here too.
 
+### Competition as a switching cost (`--switching-cost`)
+
+![Profit curves with and without customers who already use an alternative: the best price falls from $48 to $42](docs/switching.gif)
+
+Few customers start from zero: many already use an alternative (a competitor, a spreadsheet, an old habit). To move to you they pay your price **plus** the cost of switching (time, migration, retraining), and they stop paying for the alternative. Three options describe that:
+
+- `--switching-cost N`: what it costs a customer to move to yours (in the same units as the price).
+- `--incumbent-share S`: the fraction (0 to 1) who use an alternative today; the rest decide on price alone. Default 1 once `--switching-cost` is set.
+- `--incumbent-price N`: what they stop paying for the alternative; it lowers the price they face (a price below it can even attract them).
+
+Without them:
+
+```bash
+node src/cli.js 49 --seed 1 --agents 1000
+```
+
+```
+Price: $49
+PMF Score: 62.2%
+Buy: 622 of 1000 agents (maybe: 353, no-buy: 25)
+```
+
+With 60% of the customers on an alternative and a $20 cost to move:
+
+```bash
+node src/cli.js 49 --seed 1 --agents 1000 --switching-cost 20 --incumbent-share 0.6
+```
+
+```
+Price: $49
+PMF Score: 37.3%
+Buy: 373 of 1000 agents (maybe: 441, no-buy: 186)
+Quality Score: 77.46%
+Alternative: 60% of customers use one today; switching costs $20.00 → they face an effective price of $69.00 (the rest face $49.00)
+  Using an alternative: 22.6% buy · others: 61.5% buy
+Expected revenue per potential customer: $18.28
+```
+
+Those who use an alternative face an effective price of $69, so only 22.6% of them buy, against 61.5% of the others. Across a sweep, the best price falls from $48 to $42 and the profit per potential customer from $21.1 to $14.0 (`abs sweep 20 80 --step 2 --cost 15 --agents 100` with and without the flags).
+
+- It works in every command (price, `--runs`, `sweep`, `--wtp-grid`, `check`) and in `--config` (`switchingCost`, `incumbentShare`, `incumbentPrice`). The result carries an `incumbentBreakdown` with both groups.
+- The WTP draws are the same with or without these options, and the same people are on an alternative at every cost for a given seed, so comparing costs is clean.
+- A scenario in `sensitivitySweep` can override them, which answers "what if switching is easier than I think?".
+- In code: `runAbsSimulation({ price, switchingCost, incumbentShare, incumbentPrice, ... })`.
+- It is a **cost to move**, not competitors that react: it does not model rival prices changing, features of the alternative, or customers who compare several options. If you can measure how many customers leave an alternative at a given price, `abs check` tells you whether the model agrees.
+
 ### What the simulator does not do (yet)
 
 ![Three limits: no sales data, no competition or capacity, relative results](docs/limits.gif)
 
-- **It does not use sales data**: it can be calibrated with survey answers (`--wtp-file`), but not with purchase history or experiments.
-- **It does not model** competition, repeat purchases or retention, seasonality or capacity limits (if you can only serve 40 customers, the real optimal price may be higher).
+- **It does not fit sales history**: it can be calibrated with survey answers (`--wtp-file`, `--survey`) and compared with a real conversion (`abs check`), but it does not learn from purchase history or experiments.
+- **It does not model** competitors that react (competition appears only as a switching cost), repeat purchases or retention, seasonality or capacity limits (if you can only serve 40 customers, the real optimal price may be higher).
 - **It is relative**: it compares scenarios with each other; it does not predict absolute sales.
 
 ## How it works

@@ -706,6 +706,73 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(!run(['49', '--wtp', '40,90', '--seed', '1', '--wtp-grid', '1,2']).stdout.includes('Tip:'));
 }
 
+// ---- Switching cost: customers who use an alternative today ----
+{
+  const base = { price: 49, numAgents: 30000, seed: 3, wtpRange: [30, 80] };
+  const off = runAbsSimulation(base);
+  assert.ok(!('incumbentBreakdown' in off), 'no breakdown without an alternative');
+  assert.strictEqual(runAbsSimulation({ ...base, switchingCost: 0 }).buyCount, off.buyCount, 'cost 0 and everyone on an alternative = no change');
+
+  // Everyone must switch: price + cost against a uniform WTP. Expected share = (80 - (49 + 20)) / 50 = 22%
+  const sw = runAbsSimulation({ ...base, switchingCost: 20 });
+  assert.ok(Math.abs(sw.pmfScore - 22) < 0.8, `pmf with a $20 switching cost (${sw.pmfScore})`);
+  assert.strictEqual(sw.incumbentBreakdown.effectivePrice, 69);
+  assert.strictEqual(sw.incumbentBreakdown.others.agents, 0);
+  // Monotone: a higher cost never raises demand
+  let prev = Infinity;
+  for (const c of [0, 5, 10, 20, 40]) { const b = runAbsSimulation({ ...base, switchingCost: c }).buyCount; assert.ok(b <= prev); prev = b; }
+  // What they stop paying lowers the effective price; net negative means a discount for them
+  const disc = runAbsSimulation({ ...base, switchingCost: 5, incumbentPrice: 30 });
+  assert.strictEqual(disc.incumbentBreakdown.effectivePrice, 24);
+  assert.ok(disc.pmfScore > off.pmfScore, 'saving more than the switching cost helps');
+  // A share: the others decide on price alone, the users face the higher price
+  const mix = runAbsSimulation({ ...base, switchingCost: 20, incumbentShare: 0.6 });
+  const ib = mix.incumbentBreakdown;
+  assert.ok(Math.abs(ib.incumbentUsers.agents / 30000 - 0.6) < 0.01, 'about 60% use an alternative');
+  assert.ok(Math.abs(ib.incumbentUsers.pmfScore - 22) < 1.5 && Math.abs(ib.others.pmfScore - off.pmfScore) < 1.5);
+  assert.strictEqual(ib.incumbentUsers.agents + ib.others.agents, 30000);
+  assert.strictEqual(runAbsSimulation({ ...base, switchingCost: 20, incumbentShare: 0 }).buyCount, off.buyCount, 'share 0 = nobody has an alternative');
+  // The WTP draws do not depend on the switching options (clean comparisons)
+  const d1 = runAbsSimulation({ ...base, numAgents: 50, agentDetailLimit: 50, switchingCost: 10, incumbentShare: 0.5 }).agentDetails.map(a => a.wtp);
+  const d2 = runAbsSimulation({ ...base, numAgents: 50, agentDetailLimit: 50 }).agentDetails.map(a => a.wtp);
+  assert.deepStrictEqual(d1, d2);
+  // Same seed, same set of alternative users for different costs
+  const u1 = runAbsSimulation({ ...base, numAgents: 500, switchingCost: 10, incumbentShare: 0.5 }).incumbentBreakdown.incumbentUsers.agents;
+  const u2 = runAbsSimulation({ ...base, numAgents: 500, switchingCost: 30, incumbentShare: 0.5 }).incumbentBreakdown.incumbentUsers.agents;
+  assert.strictEqual(u1, u2);
+  // Works through the helpers: quickValidate, Monte Carlo, sweeps, segments
+  assert.ok(quickValidate(49, 15, {}, { seed: 1, numAgents: 500, switchingCost: 20 }).pmfScore < quickValidate(49, 15, {}, { seed: 1, numAgents: 500 }).pmfScore);
+  const mc0 = runMonteCarlo({ price: 49, runs: 20, seed: 1, numAgents: 100 }), mc1 = runMonteCarlo({ price: 49, runs: 20, seed: 1, numAgents: 100, switchingCost: 20 });
+  assert.ok(mc1.pmfScore.mean < mc0.pmfScore.mean);
+  const sp = sweepPrices({ minPrice: 30, maxPrice: 80, step: 10, runs: 10, numAgents: 100, switchingCost: 20 });
+  assert.strictEqual(sp.points.find(p => p.price === 70).pmfScore, 0, 'a $70 price plus $20 exceeds everyone WTP');
+  assert.ok(runAbsSimulation({ price: 40, numAgents: 200, seed: 1, wtpDistribution: 'segmented', switchingCost: 15, segments: [{ name: 'a', share: 1, wtpRange: [20, 90] }] }).segmentBreakdown);
+  // Validation
+  for (const bad of [{ switchingCost: -1 }, { switchingCost: 'x' }, { incumbentShare: 1.5 }, { incumbentShare: -0.1 }, { incumbentPrice: -2 }, { switchingCost: NaN }]) {
+    assert.throws(() => runAbsSimulation({ ...base, ...bad }), RangeError, `should reject ${JSON.stringify(bad)}`);
+  }
+
+  // CLI
+  const fs5 = require('fs'), os5 = require('os'), path5 = require('path');
+  const out = cli('49', '--seed', '1', '--agents', '2000', '--switching-cost', '20', '--incumbent-share', '0.6');
+  assert.ok(out.includes('Alternative: 60% of customers use one today') && out.includes('effective price of $69.00') && out.includes('Using an alternative:'), out);
+  assert.ok(!cli('49', '--seed', '1').includes('Alternative:'), 'nothing changes without the flags');
+  assert.ok(cli('49', '--runs', '10', '--seed', '1', '--switching-cost', '20', '--incumbent-price', '5').includes('they face the price plus $15.00'));
+  assert.ok(cli('sweep', '30', '80', '--step', '10', '--runs', '10', '--switching-cost', '20').includes('Alternative: 100%'));
+  assert.ok(cli('check', '49', '--buyers', '40', '--total', '200', '--switching-cost', '20').includes('Check at $49'));
+  const jsw = JSON.parse(cli('49', '--seed', '1', '--agents', '500', '--switching-cost', '20', '--format', 'json'));
+  assert.ok(jsw.incumbentBreakdown && jsw.incumbentBreakdown.effectivePrice === 69, 'json carries the breakdown');
+  const dir5 = fs5.mkdtempSync(path5.join(os5.tmpdir(), 'abs-sw-'));
+  const cfg5 = path5.join(dir5, 'sw.json');
+  fs5.writeFileSync(cfg5, JSON.stringify({ price: 49, switchingCost: 20, incumbentShare: 0.6, agents: 500 }));
+  assert.ok(cli('--config', cfg5, '--seed', '1').includes('Alternative: 60%'), 'switching options in the config');
+  const failsW = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(failsW('49', '--switching-cost', '-5').includes('--switching-cost'));
+  assert.ok(failsW('49', '--incumbent-share', '1.5').includes('incumbentShare'));
+  assert.ok(failsW('49', '--incumbent-price', 'abc').includes('--incumbent-price'));
+  fs5.rmSync(dir5, { recursive: true, force: true });
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

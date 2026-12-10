@@ -8,6 +8,7 @@
 ## 2.8.0
 
 ### New
+- **Switching cost**: `--switching-cost N`, `--incumbent-share S`, `--incumbent-price N` (and the same library options and `--config` keys): customers who use an alternative today face your price plus the cost of switching, minus what they stop paying. Results carry an `incumbentBreakdown`. The WTP draws do not change with these options.
 - **Pricing surveys**: `abs survey gabor-granger|van-westendorp FILE` reads a survey on its own (demand table and best tested price; the four Van Westendorp price points and the acceptable range), and `--survey TYPE` with `--wtp-file` uses it as the market in every command. `parseGaborGranger()` and `parseVanWestendorp()` in `src/data.js`. `--config` accepts `survey`; json and csv output included. Synthetic examples in `examples/`.
 - **`abs check <price> --buyers N --total M`** and `checkObserved()`: compares a real conversion (N of M people who saw the price bought) with simulated groups of the same size, gives a verdict (consistent / borderline / mismatch), and finds the WTP multiplier (and `--wtp` range) that would reproduce it, with a 95% interval. `--config` accepts `buyers` and `total`; json and csv output included.
 - **`--wtp-grid "MIN,MAX;MIN,MAX;..."`** (sweep) and `sensitivitySweep()`: runs the same sweep under several WTP ranges and reports the best price of each, plus the price that holds up if your assumption is wrong (best worst case and least regret). `--config` accepts `wtpGrid`; json and csv output included.
