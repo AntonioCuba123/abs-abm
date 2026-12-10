@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0
+
+### New
+- **Fixed cost and break-even**: `--fixed-cost N` / `fixedCost` adds `breakEvenUnits = ceil(fixedCost / (price − unitCost))` (`null` when the price does not cover the unit cost).
+- **Market size**: `--market-size N` / `marketSize` adds `expectedBuyers`, and with a cost `expectedNetProfit` and `breaksEven`. Monte Carlo and the sweep also report `probBreakEven` (share of simulated cohorts that cover the fixed cost).
+- Sweep table gains `BE units`, `Net profit` and `P(BE)` columns; CSV/JSON include the new fields.
+- `computeEconomics()` exported. Money in the CLI now uses thousands separators.
+
 ## 2.5.0
 
 ### New

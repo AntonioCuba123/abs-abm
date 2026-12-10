@@ -38,6 +38,7 @@ node src/cli.js 49 --cost 20                         # with your unit cost: expe
 node src/cli.js 49 --seed 42                         # reproducible result
 node src/cli.js sweep 20 100 --cost 20               # price curve and optimal price
 node src/cli.js 49 --runs 200 --cost 20 --seed 1     # P10/P50/P90 across 200 simulated cohorts
+node src/cli.js 49 --cost 20 --fixed-cost 5000 --market-size 1000   # break-even and net profit
 node src/cli.js sweep 20 100 --cost 20 --format csv  # machine-readable output (also json)
 ```
 
@@ -275,6 +276,59 @@ Spread at $50 (profit per potential customer): P10 $14.00 · P50 $18.00 · P90 $
 - Without `--cost` it optimizes revenue; with `--cost`, profit (and it also shows the revenue-maximizing price so you can see the difference).
 - It warns if the optimum falls at an **end** of the range (widen it) or if **no price** yields a positive profit.
 - In code: `sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, wtpRange, featuresOffered, persona })` returns `{ points, best, plateau }`.
+
+### Fixed costs and break-even (`--fixed-cost`, `--market-size`)
+
+Unit cost tells you the margin per sale; a **fixed cost** (launch, rent, development) tells you how many sales you need to recover it:
+
+- `--fixed-cost N` adds **break-even units** = `ceil(fixedCost / (price − unitCost))`. If the price does not cover the unit cost, it prints `never`.
+- `--market-size N` (how many potential customers you really have) turns the buyer *share* into *people*: **expected buyers** = `marketSize × buyer share` and **expected net profit** = `expectedBuyers × margin − fixedCost`.
+- Then you can answer "will I recover my investment?": expected buyers vs break-even units. With `--runs`, you also get the **probability of covering the fixed cost** across simulated cohorts.
+
+```bash
+node src/cli.js 49 --cost 20 --fixed-cost 5000 --market-size 1000 --seed 8
+```
+
+```
+Expected profit per potential customer: $18.37 (unit margin $29.00)
+Break-even: 173 units (unit margin $29.00, fixed cost $5,000.00)
+Expected buyers: 633 of 1,000 potential customers
+Expected net profit: $13,366.67 → covers the fixed cost
+(Seed 8: the result is reproducible)
+```
+
+In a sweep you get the same columns for every price:
+
+```bash
+node src/cli.js sweep 30 80 --step 10 --cost 20 --fixed-cost 5000 --market-size 1000
+```
+
+```
+Price sweep $30–$80 · 6 prices · 100 runs × 30 agents · WTP $30–$80 · cost $20.00
+
+   Price     PMF   Revenue    Profit  BE units   Net profit  P(BE)  Bar: profit
+     $30  100.0%    $30.00    $10.00       500    $5,000.00   100%  ██████████████          
+     $40   80.2%    $32.07    $16.03       250   $11,033.33   100%  ██████████████████████   ◀ max revenue
+     $50   58.9%    $29.45    $17.67       167   $12,670.00   100%  ████████████████████████ ◀ max profit
+     $60   39.2%    $23.54    $15.69       125   $10,693.33   100%  █████████████████████   
+     $70   19.2%    $13.44     $9.60       100    $4,600.00    96%  █████████████           
+     $80    0.0%     $0.00     $0.00        84   -$5,000.00     0%                          
+
+Price that maximizes revenue:  $40  ($32.07 per potential customer)
+Price that maximizes profit:   $50  ($17.67 per potential customer)
+Near-optimal zone (≥98% of max profit): $50–$50
+At $50: 589 expected buyers of 1,000 → net profit $12,670.00 (covers the fixed cost in 100% of simulated cohorts).
+Spread at $50 (profit per potential customer): P10 $14.00 · P50 $18.00 · P90 $21.00
+  ↳ varies across 100 simulated cohorts of 30 agents; it does not include uncertainty in your WTP assumption.
+(Base seed 1: the sweep is reproducible)
+```
+
+Things worth knowing:
+
+- **The fixed cost does not change the profit-optimal price** (it shifts every price's profit by the same amount); it changes whether *any* price is worth it, and how many sales you need. The same goes for `--market-size`, which only scales the result.
+- Without `--market-size` the tool can only print the break-even units; it cannot know whether your market is big enough.
+- `--market-size` is **your** number. An optimistic market size is the easiest way to fool yourself: try a pessimistic one too.
+- In code: `fixedCost` and `marketSize` are accepted by `runAbsSimulation`, `quickValidate`, `runMonteCarlo` and `sweepPrices`; `computeEconomics()` is exported.
 
 ### Spread: P10 / P50 / P90 (`--runs`)
 
