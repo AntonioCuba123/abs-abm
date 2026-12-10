@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+### Nuevo
+- **`abs sweep <min> <max>`** (CLI) y **`sweepPrices()`** (API): barrido de precios con promedio de varias corridas por precio (mismas semillas en todos los precios), curva de PMF/ingreso/ganancia, precio óptimo por ingreso y por ganancia, y zona casi óptima (≥98% del máximo).
+- Opciones del barrido: `--step`, `--runs`, además de `--wtp`, `--features`, `--cost` y `--seed`.
+- Avisos cuando el óptimo cae en un extremo del rango o ningún precio deja ganancia.
+- El CLI ahora tiene `--help` con subcomandos y opciones.
+
 ## 2.1.0
 
 ### Nuevo
