@@ -1,16 +1,16 @@
-# abs-abm: Valida el precio de tu idea antes de construirla
+# abs-abm: Simula cómo reacciona tu mercado a un precio
 
 [![CI](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml)
 
-Simulación basada en agentes (ABM) que estima un **PMF Score** para un precio y un conjunto de features. Sin dependencias, solo Node.js.
+Simulación basada en agentes (ABM) para **explorar precios y features** antes de decidir: sirve para una **idea nueva**, para un **negocio en marcha** que piensa subir, bajar o lanzar algo, y para **pequeños negocios** (una cafetería, un taller, un servicio profesional). Estima el **PMF Score** (qué parte de tus clientes potenciales compra), el **ingreso** y la **ganancia** esperados, y busca el **precio óptimo**. Sin dependencias, solo Node.js.
 
-> ⚠️ **Es una simulación didáctica, no un estudio de mercado.** Los agentes son sintéticos: su disposición a pagar (WTP) es aleatoria, por defecto entre $30 y $80. Úsalo para explorar cómo reacciona un mercado hipotético al precio, no para decidir por ti.
+> ⚠️ **Es una herramienta para explorar escenarios, no un estudio de mercado.** Los clientes son sintéticos y su disposición a pagar (WTP) es **una suposición tuya**, no un dato medido: por defecto $30–$80. Si conoces tu mercado, ajusta el rango (`--wtp`); si no, trata los resultados como hipótesis para comprobar con clientes reales. Mira [Para tu negocio](#para-tu-negocio-casos-de-uso).
 
 ## Demo
 
-![Demo de abs-abm: comando, PMF por precio y por features](abs-abm.gif)
+![Demo de abs-abm: comando, barrido de precios (ingreso vs ganancia) y efecto de las features](abs-abm.gif)
 
-▶ [Ver la versión completa en video (38 s)](abs-abm.mp4)
+▶ [Ver la versión completa en video (39 s)](abs-abm.mp4)
 
 ---
 
@@ -101,6 +101,58 @@ runAbsSimulation({
 Sin `seed`, cada corrida usa `Math.random()` y el resultado cambia. Con `seed` (entero) se usa un generador con semilla: la misma semilla da exactamente el mismo resultado, útil para comparar escenarios o documentar un caso.
 
 ---
+
+## Para tu negocio: casos de uso
+
+### El dato que más importa: el rango de WTP
+
+El resultado depende sobre todo de **cuánto crees que están dispuestos a pagar tus clientes** (`--wtp MIN,MAX`). Una forma práctica de fijarlo: el precio por debajo del cual nadie dudaría y el precio por encima del cual casi nadie compraría (por ejemplo, según lo que pagan hoy, lo que cobra tu competencia o lo que has oído de clientes).
+
+Ejemplo real: una cafetería que vende un menú a $8, con costo de $3 por menú.
+
+```bash
+node src/cli.js sweep 5 15 --step 1 --wtp 5,15 --cost 3
+```
+
+```
+  Precio     PMF   Ingreso  Ganancia  Barra: ganancia
+      $7  80.2%     $5.61     $3.21  ██████████████████████   ◀ ingreso máx
+      $8  69.2%     $5.54     $3.46  ███████████████████████
+      $9  58.9%     $5.30     $3.53  ████████████████████████ ◀ ganancia máx
+     $10  49.9%     $4.99     $3.49  ████████████████████████
+(…)
+Zona casi óptima (≥98% del máximo de ganancia): $9–$10
+```
+
+Cómo leerlo: subir de $8 a $9 deja **~2% más de ganancia** (3.46 → 3.53) pero baja la parte de clientes que compra de 69% a 59%. La ganancia es casi plana entre $8 y $10: **no hay una razón clara para subir**, y perder clientes puede costarte fidelidad que el modelo no mide.
+
+**Compruébalo siempre con un análisis de sensibilidad**: repite con rangos de WTP más estrecho y más amplio y mira si la conclusión cambia.
+
+| Supuesto de WTP | Precio óptimo por ganancia |
+|---|---|
+| $6–$12 (clientes más sensibles al precio) | $7 |
+| $5–$15 | $9 |
+| $4–$18 (clientes que pagan más) | $11 |
+
+Si el óptimo se mueve tanto, **no tomes la decisión con el simulador**: úsalo para elegir 2 o 3 precios y pruébalos con clientes reales (una semana a cada precio, o una oferta limitada).
+
+### Qué puedes hacer con él
+
+| Caso | Cómo | Qué te dice |
+|---|---|---|
+| **¿Subo o bajo el precio?** | `abs sweep MIN MAX --wtp … --cost …` | Cuánto cambian compradores, ingreso y ganancia, y dónde la ganancia se aplana |
+| **¿Me conviene un descuento?** | `abs sweep 40 50 --step 10 --cost 20` (precio normal vs con descuento) | Con costo $20 y WTP $30–$80, bajar de $50 a $40 sube los compradores de 59% a 80%, pero la ganancia baja de $17.67 a $16.03 por cliente potencial |
+| **Servicios con ticket alto** | `abs sweep 80 320 --step 20 --wtp 100,300 --cost 60` | El ingreso se maximiza en $140 pero la ganancia en $180–$200: el costo empuja el precio hacia arriba |
+| **¿Qué features incluir?** | `abs 49 --features "Feature A,Feature B"` y compara añadiendo features | Cuánto sube el PMF por cada feature que cubres (ver [efecto de las features](#efecto-de-las-features)) |
+| **Segmentos distintos** | Una corrida por segmento con su `--wtp` | Qué segmento tolera más precio (`persona.wtpRange` / `persona.featuresNeeded` en código) |
+| **Nuevo producto para tus clientes actuales** | `--wtp` con lo que ya pagan y las features que usan | Si lo comprarían a ese precio |
+| **Conversar o enseñar sobre precios** | Mostrar el barrido en una reunión o taller | Una discusión con números en pantalla |
+
+### Lo que el simulador no hace (todavía)
+
+- **No usa tus datos reales**: el WTP es una distribución uniforme que tú indicas, no se calibra con ventas ni encuestas.
+- **No modela** competencia, recompra o retención, estacionalidad ni límites de capacidad (si solo atiendes 40 clientes, el precio óptimo real puede ser mayor).
+- **Es relativo**: compara escenarios entre sí; no predice ventas absolutas.
 
 ## Cómo funciona
 
