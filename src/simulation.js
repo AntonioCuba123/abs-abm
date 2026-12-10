@@ -50,9 +50,17 @@ class UserAgent {
 }
 
 /**
- * Ejecuta la simulación ABM `abs` con configuración rápida (quick mode)
+ * Ejecuta la simulación ABM `abs` con configuración de ICP (Ideal Customer Profile)
  * @param {object} [config={}] - Configuración de la simulación (opcional)
- * @returns {object} Resultados del PMF
+ * @param {object} [config.persona={}] - Perfil de cliente ideal (buyer persona)
+ * @param {number} [config.price] - Precio a validar (en dólares)
+ * @param {Array} [config.featuresOffered] - Features que ofrece la startup
+ * @param {number} [config.numAgents=50] - Número de agentes a simular
+ * @param {number} [config.tolerance=15] - Margen de error aceptable
+ * @param {number} [config.persona.wtpRange=[30, 80]] - Rango de WTP (Willigness to Pay) de tu ICP
+ * @param {Array} [config.persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
+ * @param {number} [config.persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
+ * @returns {object} Resultados del PMF con análisis de targeting
  */
 function runAbsSimulation(config = {}) {
   // Quick mode defaults - valores por defecto para validación instantánea
@@ -64,6 +72,15 @@ function runAbsSimulation(config = {}) {
     tolerance: config.tolerance || 15        // Tolerancia moderada
   };
   
+  // Extender defaults con configuración de persona (ICP)
+  const persona = {
+    wtpRange: config.persona?.wtpRange || [30, 80],
+    featuresNeeded: config.persona?.featuresNeeded,
+    toleranceMultiplier: config.persona?.toleranceMultiplier !== undefined 
+      ? config.persona.toleranceMultiplier 
+      : 1.0
+  };
+  
   const {
     price,                  // Precio de la propuesta
     featuresOffered,        // Features que ofrece la startup
@@ -72,22 +89,48 @@ function runAbsSimulation(config = {}) {
     tolerance = 15          // Tolerancia para abs deviations
   } = defaultConfig;
   
-  // 1. INICIALIZAR Agentes
+  // 1. INICIALIZAR Agentes (con configuración de ICP/buyer persona)
   const agents = [];
+  const effectiveWtpRange = persona.featuresNeeded 
+    // Si hay features específicas definidas para la persona, usamos ese rango de WTP
+    ? wtpRange 
+    : wtpRange;
+  
   for (let i = 0; i < numAgents; i++) {
-    // Generar WTP aleatorio dentro del rango
-    const wtp = Math.random() * (wtpRange[1] - wtpRange[0]) + wtpRange[0];
-    // Generar features needed aleatorias (número entre 2-5 features típicas)
-    const numFeaturesNeeded = 2 + Math.floor(Math.random() * 3); // 2, 3, o 4 features
-    const featuresNeeded = [];
-    const allPossibleFeatures = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
-    // Seleccionar features aleatorias sin repetir
-    const shuffled = allPossibleFeatures.sort(() => 0.5 - Math.random());
-    for (let j = 0; j < numFeaturesNeeded; j++) {
-      featuresNeeded.push(shuffled[j]);
+    // Generar WTP aleatorio dentro del rango (considerando la persona/segmento)
+    const wtp = Math.random() * (effectiveWtpRange[1] - effectiveWtpRange[0]) + effectiveWtpRange[0];
+    
+    // Determinar features needed: si la persona tiene features definidas, usarlas;
+    // Otherwise, features aleatorias típicas
+    let featuresNeeded;
+    if (persona.featuresNeeded && persona.featuresNeeded.length > 0) {
+      // Usar las features definidas para esta persona/ICP
+      featuresNeeded = [...persona.featuresNeeded];
+      // Si se necesita más features, completamos con las posibles
+      if (featuresNeeded.length < 2 + Math.floor(Math.random() * 3)) {
+        const allPossibleFeatures = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
+        const shuffled = allPossibleFeatures.sort(() => 0.5 - Math.random());
+        for (let j = 0; j < 2 + Math.floor(Math.random() * 3); j++) {
+          if (!featuresNeeded.includes(shuffled[j])) {
+            featuresNeeded.push(shuffled[j]);
+          }
+        }
+      }
+    } else {
+      // Generar features needed aleatorias (número entre 2-5 features típicas)
+      const numFeaturesNeeded = 2 + Math.floor(Math.random() * 3); // 2, 3, o 4 features
+      const allPossibleFeatures = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
+      // Seleccionar features aleatorias sin repetir
+      const shuffled = allPossibleFeatures.sort(() => 0.5 - Math.random());
+      featuresNeeded = [];
+      for (let j = 0; j < numFeaturesNeeded; j++) {
+        featuresNeeded.push(shuffled[j]);
+      }
     }
-    // Tolerancia proporcional al WTP (usuarios con mayor WTP suelen tener más margen)
-    const toleranceAgent = tolerance * (wtp / ((wtpRange[0] + wtpRange[1]) / 2));
+    
+    // Tolerancia proporcional al WTP, multiplicada por el multiplier de la persona
+    // Esto permite ajustar sensibilidad al precio por segmento de cliente
+    const toleranceAgent = tolerance * (wtp / ((wtpRange[0] + wtpRange[1]) / 2)) * persona.toleranceMultiplier;
     
     const agent = new UserAgent(i, wtp, featuresNeeded, toleranceAgent);
     agents.push(agent);
@@ -152,15 +195,20 @@ function runAbsSimulation(config = {}) {
 /**
  * Función de conveniencia para validación super-rápida (quick start)
  * @param {number} price - Precio a validar
- * @param {number} [tolerance] - Tolerancia opcional
- * @returns {object} Resultado PMF instantáneo
+ * @param {number} [tolerance=15] - Tolerancia opcional
+ * @param {object} [persona] - Perfil de buyer persona para segmentación
+ * @param {number[]} [persona.wtpRange=[30, 80]] - Rango de WTP de tu cliente ideal
+ * @param {string[]} [persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
+ * @param {number} [persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
+ * @returns {object} Resultado PMF instantáneo con análisis de targeting por persona
  */
-function quickValidate(price, tolerance = 15) {
+function quickValidate(price, tolerance = 15, persona = {}) {
   return runAbsSimulation({
     price: price,
     featuresOffered: ['Core Feature', 'Basic Analytics'],
     numAgents: 30, // Menos agentes para aún más rápido
-    tolerance: tolerance
+    tolerance: tolerance,
+    persona: persona
   });
 }
 

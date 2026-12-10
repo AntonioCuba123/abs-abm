@@ -3,8 +3,11 @@
   "version": "1.0.0",
   "description": "Agent Based Modeling for Startup Validation - Simula agentes que evalúan ideas de startup usando métricas abs para medir Product-Market Fit",
   "main": "src/simulation.js",
+  "bin": {
+    "abs": "src/cli.js"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node test/test.js",
     "start": "node examples/price-validation.js"
   },
   "keywords": [

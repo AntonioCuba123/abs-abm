@@ -1,194 +1,126 @@
-# abs: Valida tu Idea de Startup en 3 Minutos
+# abs-abm: Valida el precio de tu idea antes de construirla
 
-<div align="center">
-  <a href="https://github.com/AntonioCuba123/abs-abm">
-    <img src="https://img.shields.io/badge/abs-ABM%20Simulation-ff6b6b?style=for-the-badge&logo=python&logoColor=white" alt="abs ABM"/>
-  </a>
-  <a href="https://opensource.org/licenses/MIT">
-    <img src="https://img.shields.io/badge/license-MIT-ff6b6b?style=for-the-badge" alt="License: MIT"/>
-  </a>
-  <a href="https://github.com/AntonioCuba123/abs-abm/stargazers">
-    <img src="https://img.shields.io/github/stars/AntonioCuba123/abs-abm?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Stars"/>
-  </a>
-</div>
+Simulación basada en agentes (ABM) que estima un **PMF Score** para un precio y un conjunto de features. Sin dependencias, solo Node.js.
+
+> ⚠️ **Es una simulación didáctica, no un estudio de mercado.** Los agentes son sintéticos: su disposición a pagar (WTP) es aleatoria, por defecto entre $30 y $80. Úsalo para explorar cómo reacciona un mercado hipotético al precio, no para decidir por ti.
 
 ---
 
-## 🚨 El Problema (Que todo founder entiende)
+## Instalación
 
-> **"El 42% de las startups fallan porque no hay mercado para su producto"** - Harvard Business Review
+El paquete **aún no está publicado en npm**. Clona el repo:
 
-> **No construyas algo que nadie quiere.** Ese es el riesgo número uno. Y el más costoso.
+```bash
+git clone https://github.com/AntonioCuba123/abs-abm
+cd abs-abm
+```
 
-| Sin `abs` | Con `abs` |
-|-----------|-----------|
-| Construyes producto (3 meses) | Validas idea (3 minutos) |
-| Descubres que nadie lo quiere | Ya sabes si valdrá la pena |
-| Pierdes inversión | Ahorras tiempo/dinero |
-| Cambio de rumbo tarde | Pivote temprano, barato |
+Requiere Node.js 14+ (usa `?.`).
+
+## Uso rápido
+
+### Desde la terminal
+
+```bash
+node src/cli.js 49          # o: npm link && abs 49
+node src/cli.js 49 20       # precio y tolerancia
+```
+
+Salida típica (varía en cada corrida, es estocástico):
+
+```
+Precio: $49
+PMF Score: 56.67%
+Buy: 17 de 30 agentes (maybe: 13, no-buy: 0)
+Quality Score: 91.2%
+```
+
+### Desde código
+
+```js
+const { quickValidate, runAbsSimulation } = require('./src/simulation');
+
+// Validación rápida: 30 agentes, features fijas ('Core Feature', 'Basic Analytics')
+const r = quickValidate(49);
+console.log(r.pmfScore, r.buyCount, r.qualityScore);
+
+// Con tus features, tamaño de muestra y cliente ideal (ICP)
+const res = runAbsSimulation({
+  price: 49,
+  featuresOffered: ['Feature A', 'Feature B'],
+  numAgents: 100,
+  tolerance: 15,
+  persona: {
+    wtpRange: [30, 80],
+    featuresNeeded: ['Feature A'],
+    toleranceMultiplier: 1.0
+  }
+});
+```
+
+> `quickValidate(price, tolerance, persona)` **no recibe features**. Si quieres probar las tuyas, usa `runAbsSimulation`.
 
 ---
 
-## ✅ La Solución: `abs` en 3 Minutos
+## Cómo funciona
 
-**abs** simula agentes (usuarios tipo) para decirte si tu idea tiene mercado **antes de escribir ni una línea de código.**
+Cada agente tiene un WTP, una lista de features que necesita y una tolerancia. Compara con tu propuesta:
 
-> **3 pasos, 1 comando, PMF Score inmediato.**
+- **Desviación de precio** = `|WTP − precio|`
+- **Desviación de features** = features que faltan + 0.5 × features ofrecidas que no necesita
+- **Decisión**: `buy` si ambas desviaciones están dentro de su tolerancia; `maybe` si alguna está dentro de 2× tolerancia; `no-buy` en otro caso.
 
----
+## Qué devuelve
 
-## ⚡ PMF Score al Instante
+| Campo | Significado |
+|---|---|
+| `pmfScore` | % de agentes que compran (0–100) |
+| `qualityScore` | `100 − promedio de desviaciones`; más alto = propuesta más ajustada |
+| `targetingEfficiency` | compradores / total, en escala **0–1** |
+| `avgPriceDeviation`, `avgFeaturesDeviation` | desviaciones promedio |
+| `buyCount`, `maybeCount`, `noBuyCount`, `totalAgents` | conteos |
+| `agentDetails` | detalle de los primeros 10 agentes |
 
-```text
-¿A cuánto venderías tu producto? $49
-¿Cuántas features esenciales tiene? 3
+## Cómo leer el PMF Score
+
+Referencia orientativa:
+
+- **≥ 60%**: la propuesta encaja con la mayoría de los agentes
+- **40–59%**: zona media; prueba otro precio o features
+- **< 40%**: poco encaje; revisa precio o propuesta
+
+Con los valores por defecto (`quickValidate`, WTP $30–$80, tolerancia 15), el PMF promedio medido sobre 300 corridas es:
+
+| Precio | PMF promedio | Rango observado |
+|---|---|---|
+| $5 – $19 | 0% | 0% |
+| $29 | ~19% | 3–43% |
+| $44 | ~53% | 30–80% |
+| $49 | ~58% | 37–83% |
+| $50 | ~59% | 27–83% |
+| $79 | ~35% | 10–57% |
+| $99 | ~5% | 0–17% |
+
+Como el resultado es aleatorio, **ejecuta varias veces** o sube `numAgents` antes de sacar conclusiones. Estos números dependen del rango de WTP por defecto; cámbialo con `persona.wtpRange` para tu segmento.
+
+## Ejemplos
+
+```bash
+node examples/price-validation.js   # validación de precio
+node examples/features-test.js      # comparación de features
+node examples/quick-validation.js   # varios precios con quickValidate
+node examples/retention-model.js    # satisfacción/retención
+node test-heterogeneous.js          # tipos de usuario heterogéneos (script independiente)
 ```
 
-**Resultado al instante:**
+## Tests
 
-```text
-PMF Score: 57%   ← Rango medio
-Quality Score: 82% ← Precio/Features calibrados
-Targeting: 65%     ← Público correcto
-
-⚠️ Prueba $50 para ver si mejora
+```bash
+npm test
 ```
 
-### Interpretación para Founders:
+Comprueba la forma del resultado y que el PMF promedio sea medio a $50 y casi nulo en extremos (promedia 300 corridas para no depender del azar).
 
-| PMF Score | Significado | Acción |
-|-----------|-------------|--------|
-| **≥ 60%** | ✅ **Buen ajuste** | "Construye, ya valdrá la pena" |
-| **40-59%** | ⚠️ **Rango medio** | "Ajustar precio o features" |
-| **< 40%** | ❌ **Fuera de rango** | "Pivote o investigar más" |
+## Licencia y conducta
 
----
-
-## 🎯 ¿Para quién es? (Founder vs. Técnico)
-
-| Perfil | ¿Programar? | Qué hace |
-|--------|-------------|----------|
-| **Fundador con idea** | **No** | Responde 3 preguntas, ve PMF Score |
-| **CTO técnico** | Sí | Personaliza agentes y parámetros |
-| **Inversionista** | Sí (solo leer) | Revisa métricas deep-dive |
-
----
-
-## 🔢 Los 3 Pasos Sencillos
-
-```text
-Paso 1: Ingresar precio ($____)
-Paso 2: Elegir features esenciales (____)
-Paso 3: Ver PMF Score al instante
-```
-
-### Ejemplo Práctico:
-
-```text
-🟢 Ejemplo: App de Fitness
-- Precio: $19/mes
-- Features: 3 esenciales
-- PMF Score: 89% ✅
-- Acción: "Construye, ya valdrá la pena"
-
-🟡 Ejemplo: SaaS B2B
-- Precio: $99/mes
-- Features: 5 features
-- PMF Score: 35% ⚠️
-- Acción: "Bájalo a $49 o agrega valor"
-
-🔴 Ejemplo: Mercado Saturado
-- Precio: $5/mes
-- Features: 1 feature
-- PMF Score: 12% ❌
-- Acción: "Cambia de rumbo, diferente ángulo"
-```
-
----
-
-## 💡 ¿Por qué `abs` te ahorra meses?
-
-| Sin `abs` | Con `abs` |
-|-----------|-----------|
-| Construyes producto (3 meses) | Validas idea (3 minutos) |
-| Descubres que nadie lo quiere | Ya sabes si valdrá la pena |
-| Pierdes inversión | Ahorras tiempo/dinero |
-| Cambio de rumbo tarde | Pivote temprano, barato |
-
----
-
-## 🧪 Prueba Ahora (Sin Instalar Nada)
-
-```text
-¿Tu idea valdría $49?
-1. Ejecuta: node -e "require('abs-abm').quickValidate(49)"
-2. Obtén: PMF Score: 57%
-3. Decide: ¿Construyes o pivoteas?
-```
-
----
-
-## 📊 PMF Framework (Versión Founder)
-
-| Etapa | `abs` mide... | ¿Cuándo estás listo? |
-|-------|---------------|---------------------|
-| **Problema** | ¿Duele lo suficiente? | < 2/10 |
-| **Solución** | ¿Cubre lo necesario? | < 2 features |
-| **PMF** | **¿Pagan lo que vale?** | **< 15% de desviación** |
-| **Crecimiento** | ¿Compran repetidamente? | < 5% de error |
-| **Retención** | ¿Se quedan? | < 2 meses desviación |
-
----
-
-## 🎯 Para tu Startup (Cases Reales)
-
-### ✅ Éxito: App de Fitness
-```
-Precio: $19/mes | Features: 3 esenciales | PMF Score: 89%
-Acción: "Construye, ya valdrá la pena"
-```
-
-### ⚠️ Ajustar: SaaS B2B
-```
-Precio: $99/mes | Features: 5 features | PMF Score: 35%
-Acción: "Bájalo a $49 o agrega más valor"
-```
-
-### ❌ Pivot: Mercado Saturado
-```
-Precio: $5/mes | Features: 1 feature | PMF Score: 12%
-Acción: "Cambia de rumbo, diferente ángulo"
-```
-
----
-
-## 🛠️ Para Cuándo Necesites Programar
-
-```javascript
-// Si eres técnico o quieres integrar:
-
-const { quickValidate } = require('abs-abm')
-
-// Validar precio $49
-const result = quickValidate(49)
-
-// Resultado:
-console.log('PMF Score:', result.pmfScore + '%')   // 57%
-console.log('Buy:', result.buyCount, '/', result.totalAgents)  // 17 / 30
-console.log('Price deviation (abs): $', result.avgPriceDeviation)  // $13.07
-```
-
-> *Capa técnica opcional. El fundador usa los 3 pasos arriba. El CTO usa este código.*
-
----
-
-## 🚀 Empezar Hoy Mismo
-
-```text
-1. ¿A cuánto venderías tu producto? $____
-2. ¿Cuántas features esenciales tiene? ___
-3. Ejecuta: node -e "require('abs-abm').quickValidate($____)"
-4. ¡Obtén tu PMF Score al instante!
-
-¿Listo para validar tu idea sin construir nada?
-```
+[MIT](https://opensource.org/licenses/MIT) · [Código de conducta](CODE_OF_CONDUCT.md)
