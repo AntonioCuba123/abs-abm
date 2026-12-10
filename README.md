@@ -19,9 +19,7 @@
   <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/README.md">
     <img src="https://img.shields.io/badge/language-JavaScript%2FPython-ff6b6b?style=for-the-badge&logo=javascript&logoColor=white" alt="Language"/>
   </a>
-  <a href="https://codefactor.io/repository/github/antoniocuba123/abs-abm">
-    <img src="https://img.shields.io/codefactor/grade/github/antoniocuba123/abs-abm?style=for-the-badge" alt="CodeFactor"/>
-  </a>
+  <!-- CodeFactor badge removed - repo analysis pending -->
 </div>
 
 ---
