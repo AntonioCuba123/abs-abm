@@ -738,6 +738,22 @@ Must-have: Feature D (NOT offered)
 - It works in every command (price, `--runs`, `sweep`, `--wtp-grid`, `check`) and in `--config` (`"featureWeights": { "Feature A": 3 }`, `"mustHave": ["Feature A"]`). In code: `runAbsSimulation({ featuresOffered, featureWeights, mustHave, ... })`.
 - Weights and deal-breakers are **your assumption** about what customers value. If you can ask them (which feature would make you not buy?), put that in; otherwise it is another thing to verify.
 
+### Anchors from shelf prices (`tools/anchors`)
+
+Observed shelf prices (say, an export from a price tracker) can anchor two of your assumptions. `tools/anchors/anchors.js` reads a JSON or CSV file offline (no network, no dependencies), keeps the comparable products, normalizes them to a price per 100 g, per 100 ml or per item, and writes an `abs --config` file:
+
+```bash
+node tools/anchors/anchors.js prices.json --unit g --use incumbent --match "leche evaporada" --exclude coco \
+  --currency PEN --max-age-days 60 --out anchor.json
+node src/cli.js 1.2 --config anchor.json --switching-cost 0.2 --incumbent-share 0.7
+```
+
+- Columns used: `name`, `price` (and optionally `list_price`, `store`, `currency`, `category`, `line`, `product_id`, `queried_at`). Sizes are read from the name ("410g", "1 L", "6 x 200 ml"); a pack without a readable multiplier ("Sixpack 410 g") is dropped as ambiguous instead of being read as one unit.
+- Only the latest snapshot of each product in each store counts. It reports how many rows were read, matched, dropped, and used, and warns below 20 products.
+- `--use incumbent` writes `incumbentPrice` (the median). `--use wtp-grid` writes `wtpGrid` scenarios (P10–P90, P25–P75, P50–P90) for `abs sweep --wtp-grid`.
+- **Pick one, not both.** `incumbentPrice` subtracts what the customer pays today from your price, so it only fits when your WTP means "what they would pay over what they pay now"; a `wtp-grid` from shelf prices treats them as absolute prices for your product. Using both counts the alternative twice.
+- **What it is not.** Shelf prices are what sellers charge where products sell, not what buyers are willing to pay, and there are no quantities: they anchor your assumptions, they do not calibrate the model (that takes your own funnel, with `abs check`). They only fit products comparable to the ones you filter.
+
 ### Which feature to build next (`abs impact`)
 
 ![Impact of adding or removing each feature on the share of buyers](docs/impact.gif)
