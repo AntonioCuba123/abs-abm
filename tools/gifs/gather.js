@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const REPO = path.join(__dirname, '..', '..');
-const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens, featureImpact: fimp } = require(path.join(REPO, 'src', 'simulation'));
+const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens, featureImpact: fimp, learnWtpScale: lwtp } = require(path.join(REPO, 'src', 'simulation'));
 const { parseWtpCsv, parseVanWestendorp } = require(path.join(REPO, 'src', 'data'));
 
 const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.expectedRevenue, profit: p.expectedProfit, be: p.breakEvenUnits, buyers: p.expectedBuyers, net: p.expectedNetProfit, pbe: p.probBreakEven }));
@@ -57,6 +57,13 @@ D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featur
 {
   const o = { minPrice: 20, maxPrice: 80, step: 2, unitCost: 15, runs: 100, numAgents: 100, seed: 1 };
   D.switch = { off: pts(sw(o)), on: pts(sw({ ...o, switchingCost: 20, incumbentShare: 0.6 })) };
+}
+
+// Bayesian learning of the WTP scale from two observed results (assumed range $30-$80, prior sd 0.5)
+{
+  const obs = [{ price: 49, buyers: 184, total: 200 }, { price: 69, buyers: 116, total: 200 }];
+  const r = lwtp({ observations: obs, wtpRange: [30, 80], seed: 1, simAgents: 8000 });
+  D.learn = { obs, priorSd: r.prior.logSd, scale: r.posterior.scale, grid: r.posterior.grid, fit: r.fit };
 }
 
 // Feature impact at $40 (WTP $30-80): offering A, B, C, with D weighing 3x

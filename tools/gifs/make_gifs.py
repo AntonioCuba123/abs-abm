@@ -783,12 +783,45 @@ def s_impact(d, t):
         d.text((tx, y + 8), f"{sign}{r['delta']:.1f} pts", font=f_mono_b, fill=fade(col, a))
     caption(d, t, 6.2, f"Baseline {I['baseline']:.0f}% buyers. Adding D, the feature that matters most, wins.", MUTED, y=660)
 
+def s_learn(d, t):
+    import math
+    L = D["learn"]; sc = L["scale"]
+    head(d, t, "Real results correct your assumption", "Learning the WTP scale: x1 is your assumption")
+    x0, x1, y0, y1 = 120, 1160, 190, 470
+    lo, hi = math.log(0.3), math.log(3.0)
+    X = lambda k: x0 + (math.log(k) - lo) / (hi - lo) * (x1 - x0)
+    d.line([x0, y1, x1, y1], fill=(90, 90, 90), width=2)
+    for k in (0.5, 1, 2):
+        d.line([X(k), y1, X(k), y1 + 8], fill=(90, 90, 90), width=2)
+        d.text((X(k) - 18, y1 + 14), f"x{k:g}", font=f_small, fill=fade(SOFT, 1))
+    # prior: normal on log k, scaled to the same height as the posterior peak
+    a = prog(t, 0.4, 0.9)
+    pts = []
+    for i in range(121):
+        lk = lo + (hi - lo) * i / 120
+        pts.append((x0 + (x1 - x0) * i / 120, y1 - (y1 - y0) * 0.55 * math.exp(-0.5 * (lk / L["priorSd"]) ** 2)))
+    d.line(pts, fill=fade(MUTED, a), width=4)
+    if a > 0.5: d.text((x0 + 30, y0 + 90), "your prior: around x1, unsure", font=f_small, fill=fade(MUTED, a))
+    b = prog(t, 2.2, 1.2)
+    if b > 0:
+        ws = L["grid"]["weight"]; ks = L["grid"]["k"]; peak = max(ws)
+        post = [(X(k), y1 - (y1 - y0) * (w / peak) * b) for k, w in zip(ks, ws)]
+        d.polygon([(post[0][0], y1)] + post + [(post[-1][0], y1)], fill=fade(GRN, b * 0.55))
+        d.line(post, fill=fade(GRN, b), width=4)
+        d.text((X(sc["high"]) + 24, y0 + 40), "after 2 real results", font=f_small, fill=fade(GRN, b))
+    c = prog(t, 4.2, 0.5)
+    if c > 0:
+        d.text((120, 520), f"WTP x{sc['median']:.2f}  (95% credible interval x{sc['low']:.2f} to x{sc['high']:.2f})", font=f_mono_b, fill=fade(STRONG, c))
+        o = L["obs"]
+        d.text((120, 566), f"${o[0]['price']}: {o[0]['buyers']} of {o[0]['total']} bought   ${o[1]['price']}: {o[1]['buyers']} of {o[1]['total']} bought", font=f_small, fill=fade(SOFT, c))
+    caption(d, t, 6.0, "Illustrative results. The model learns one number and says whether the shape of your market still fits.", MUTED, y=660)
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "impact": (8.5, s_impact), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "impact": (8.5, s_impact), "learn": (9.0, s_learn), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),
