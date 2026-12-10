@@ -18,6 +18,7 @@ class UserAgent {
     this.featuresCoverage = 1; // fraction of the needed features that are offered (0-1)
     this.switchingNet = 0; // extra amount on top of the price for someone who uses an alternative today (switching cost minus what they stop paying)
     this.incumbent = false; // does this agent use an alternative today?
+    this.dealbreaker = false; // needs a must-have feature that the product does not offer
   }
   
   /**
@@ -25,7 +26,7 @@ class UserAgent {
    * @param {number} price - Price of the proposal
    * @param {Array} featuresOffered - Features the startup offers
    */
-  evaluateProposition(stickerPrice, featuresOffered, minFeatureCoverage = 0.5) {
+  evaluateProposition(stickerPrice, featuresOffered, minFeatureCoverage = 0.5, featureModel = null) {
     // Someone who uses an alternative today faces the price plus the cost of switching, minus what they stop paying
     const price = Math.max(0, stickerPrice + this.switchingNet);
     // ABS calculation: price deviation (absolute distance, for fit metrics)
@@ -46,7 +47,12 @@ class UserAgent {
       // Features deviation: how many are missing + extra features, normalized (fit metric only)
       this.featuresDeviation = missingFeatures.length + (featuresOffered.length - commonFeatures.length) * 0.5;
       // Coverage: fraction of what the agent needs that your product does offer (0-1)
-      this.featuresCoverage = neededSet.size === 0 ? 1 : commonFeatures.length / neededSet.size;
+      // Coverage: weighted by how much each feature matters (every feature counts 1 unless featureWeights says otherwise)
+      const weightOf = f => featureModel?.weights?.get(f) ?? 1;
+      const neededWeight = [...neededSet].reduce((a, f) => a + weightOf(f), 0);
+      this.featuresCoverage = neededSet.size === 0 || neededWeight === 0 ? 1 : commonFeatures.reduce((a, f) => a + weightOf(f), 0) / neededWeight;
+      // Must-have features: missing one the agent needs is a deal-breaker, whatever the price
+      this.dealbreaker = Boolean(featureModel?.mustHave) && missingFeatures.some(f => featureModel.mustHave.has(f));
     } else {
       // No features declared: they are not evaluated (price-only validation)
       this.featuresDeviation = 0;
@@ -62,7 +68,9 @@ class UserAgent {
     const priceOk = overpay === 0; // can afford it: price <= WTP
     const featuresOk = this.featuresCoverage >= minFeatureCoverage;
 
-    if (priceOk && featuresOk) {
+    if (this.dealbreaker) {
+      this.decision = 'no-buy';
+    } else if (priceOk && featuresOk) {
       this.decision = 'buy';
     } else if (overpay <= this.tolerance * 2 && this.featuresCoverage >= minFeatureCoverage / 2) {
       this.decision = 'maybe';
@@ -221,6 +229,8 @@ function shuffle(list, rng) {
  * @param {number} [config.unitCost] - Cost per unit sold (>= 0). If given, the result includes `expectedProfit`
  * @param {number} [config.fixedCost] - Fixed launch/operating cost (>= 0). Adds `breakEvenUnits`
  * @param {number} [config.marketSize] - Number of potential customers (integer >= 1). Adds `expectedBuyers`, and `expectedNetProfit` / `breaksEven` with a cost
+ * @param {object} [config.featureWeights] - How much each feature matters: { 'Feature A': 3, ... } (>= 0; unlisted features weigh 1). Coverage is weighted by it. Needs featuresOffered
+ * @param {string[]} [config.mustHave] - Features that are deal-breakers: an agent who needs one you do not offer never buys. Needs featuresOffered
  * @param {number} [config.switchingCost] - One-off cost (in price units) for a customer who uses an alternative today to move to yours (>= 0)
  * @param {number} [config.incumbentShare=1] - Fraction (0-1) of customers who use an alternative today; the rest decide on price alone
  * @param {number} [config.incumbentPrice=0] - What an alternative's user stops paying if they switch (>= 0); lowers their effective price
@@ -250,6 +260,8 @@ function runAbsSimulation(config = {}) {
   const { fixedCost, marketSize } = config;
   validateBusiness(fixedCost, marketSize);
   const switching = validateSwitching(config);
+  const knownFeatures = new Set([...FEATURE_POOL, ...(config.persona?.featuresNeeded ?? []), ...(Array.isArray(config.segments) ? config.segments.flatMap(g => g?.featuresNeeded ?? []) : []), ...(Array.isArray(config.featuresOffered) ? config.featuresOffered : [])]);
+  const featureModel = validateFeatureModel(config, knownFeatures);
   // Own random stream for "who uses an alternative": the WTP and feature draws are identical with or without it
   const incRng = switching && switching.share < 1 ? (config.seed !== undefined ? createRng(config.seed + 0x9E3779B1) : Math.random) : null;
   const agentDetailLimit = config.agentDetailLimit ?? 10;
@@ -363,7 +375,7 @@ function runAbsSimulation(config = {}) {
   let totalFeaturesCoverage = 0;
   
   for (const agent of agents) {
-    agent.evaluateProposition(price, featuresOffered, minFeatureCoverage);
+    agent.evaluateProposition(price, featuresOffered, minFeatureCoverage, featureModel);
     
     totalAbsPriceDeviation += agent.priceDeviation;
     totalAbsFeaturesDeviation += agent.featuresDeviation;
@@ -407,6 +419,16 @@ function runAbsSimulation(config = {}) {
     };
   }
 
+  // Deal-breakers (only when mustHave is given)
+  let featureBreakdown;
+  if (featureModel?.mustHave) {
+    const offered = new Set(featuresOffered);
+    featureBreakdown = {
+      dealbreakerCount: agents.filter(a => a.dealbreaker).length,
+      mustHave: [...featureModel.mustHave].map(f => ({ feature: f, offered: offered.has(f), agentsNeedingIt: agents.filter(a => a.featuresNeeded.includes(f)).length }))
+    };
+  }
+
   // 3. PMF METRICS CALCULATION using abs
   const avgPriceDeviation = totalAbsPriceDeviation / numAgents;
   const avgFeaturesDeviation = totalAbsFeaturesDeviation / numAgents;
@@ -439,6 +461,7 @@ function runAbsSimulation(config = {}) {
     ...computeEconomics({ price, unitCost, fixedCost, marketSize, buyRate: buyCount / numAgents }),
     ...(segmentDefs && { segmentBreakdown }),
     ...(incumbentBreakdown && { incumbentBreakdown }),
+    ...(featureBreakdown && { featureBreakdown }),
     buyCount,
     maybeCount,
     noBuyCount,
@@ -476,6 +499,8 @@ function runAbsSimulation(config = {}) {
  * @param {boolean} [options.wtpSmoothing] - Smooth the observed WTP distribution
  * @param {string} [options.wtpDistribution] - 'uniform' | 'lognormal' | 'segmented'
  * @param {object[]} [options.segments] - Segments for 'segmented' (see runAbsSimulation)
+ * @param {object} [options.featureWeights] - How much each feature matters (see runAbsSimulation)
+ * @param {string[]} [options.mustHave] - Deal-breaker features (see runAbsSimulation)
  * @param {number} [options.switchingCost] - Cost for someone who uses an alternative today to switch to yours (see runAbsSimulation)
  * @param {number} [options.incumbentShare] - Fraction of customers who use an alternative today (default 1 once switching is set)
  * @param {number} [options.incumbentPrice] - What they stop paying for the alternative
@@ -494,6 +519,8 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     wtpSmoothing: options.wtpSmoothing,
     wtpDistribution: options.wtpDistribution,
     segments: options.segments,
+    featureWeights: options.featureWeights,
+    mustHave: options.mustHave,
     switchingCost: options.switchingCost,
     incumbentShare: options.incumbentShare,
     incumbentPrice: options.incumbentPrice,
@@ -509,6 +536,37 @@ function decimalPlaces(x) {
   const [mantissa, exp = '0'] = String(x).toLowerCase().split('e');
   const frac = (mantissa.split('.')[1] || '').length;
   return Math.min(12, Math.max(0, frac - Number(exp)));
+}
+
+/**
+ * Validates `featureWeights` ({ name: weight >= 0 }, unlisted features weigh 1) and `mustHave` (names of
+ * features whose absence is a deal-breaker for agents who need them). `known` is the set of feature names
+ * the market can contain; a name outside it is almost certainly a typo. Returns null when neither is given.
+ */
+function validateFeatureModel({ featureWeights, mustHave, featuresOffered }, known) {
+  if (featureWeights === undefined && mustHave === undefined) return null;
+  if (!Array.isArray(featuresOffered)) throw new TypeError('featureWeights and mustHave need featuresOffered: without declared features they are not evaluated');
+  const check = (name, what) => {
+    if (typeof name !== 'string' || name.trim() === '') throw new TypeError(`${what}: feature names must be non-empty strings`);
+    if (!known.has(name)) throw new RangeError(`${what}: unknown feature "${name}". Known features: ${[...known].join(', ')}`);
+  };
+  let weights = null;
+  if (featureWeights !== undefined) {
+    if (featureWeights === null || typeof featureWeights !== 'object' || Array.isArray(featureWeights)) throw new TypeError('featureWeights must be an object: { "Feature A": 3, ... }');
+    weights = new Map();
+    for (const [name, w] of Object.entries(featureWeights)) {
+      check(name, 'featureWeights');
+      if (!Number.isFinite(w) || w < 0) throw new RangeError(`featureWeights["${name}"]: ${w} is not a number >= 0`);
+      weights.set(name, w);
+    }
+  }
+  let must = null;
+  if (mustHave !== undefined) {
+    if (!Array.isArray(mustHave)) throw new TypeError('mustHave must be an array of feature names');
+    must = new Set();
+    for (const name of mustHave) { check(name, 'mustHave'); must.add(name); }
+  }
+  return { weights, mustHave: must };
 }
 
 /**

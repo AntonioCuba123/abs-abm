@@ -22,6 +22,8 @@ Options:
   --wtp-grid "MIN,MAX;MIN,MAX;..."   (sweep) run the sweep under several WTP ranges and find the price that holds up
   --buyers N --total M   (check) real result at <price>: N bought out of M who were offered it
   --survey gabor-granger|van-westendorp   (with --wtp-file) the file is a pricing survey, not a list of WTP answers
+  --feature-weights "Feature A=3,Feature B=1"   how much each feature matters (default 1 each); coverage is weighted
+  --must-have "Feature A,Feature B"   deal-breakers: whoever needs one you do not offer never buys (needs --features)
   --switching-cost N                 cost for someone who uses an alternative today to move to yours (adds to the price they face)
   --incumbent-share S                fraction (0-1) who use an alternative today (default 1 once --switching-cost is set)
   --incumbent-price N                what they stop paying for the alternative if they switch (lowers the price they face)
@@ -40,6 +42,7 @@ Examples:
   abs 150 --wtp 100,300        # customers who would pay between $100 and $300
   abs 49 --cost 20             # with a $20 unit cost: shows expected profit
   abs 49 --features "Feature A,Feature B" --seed 42
+  abs 49 --features "Feature A,Feature B" --must-have "Feature A" --feature-weights "Feature B=3"   # weigh the features
   abs sweep 20 100 --cost 20   # price curve and optimal price by revenue and by profit
   abs sweep 5 15 --wtp-file survey.csv --cost 3   # use real survey answers instead of an assumed range
   abs 49 --runs 200 --cost 20 --seed 1            # P10/P50/P90 across 200 simulated cohorts
@@ -72,7 +75,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -103,7 +106,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k === 'wtpGrid') {
@@ -114,6 +117,10 @@ if (opts.config !== undefined) {
     if (k.startsWith('_') || k === 'price' || k === 'tolerance' || k === 'sweep') continue; // keys starting with _ are notes
     if (!(k in KEYS)) fail(`${opts.config}: unknown key "${k}". Allowed: price, tolerance, sweep, segments, wtpGrid, ${Object.keys(KEYS).join(', ')}`);
     const flag = KEYS[k];
+    if (k === 'featureWeights' && v !== null && typeof v === 'object' && !Array.isArray(v)) {
+      if (opts[flag] === undefined) opts[flag] = Object.entries(v).map(([n, w]) => `${n}=${w}`).join(',');
+      continue;
+    }
     if (opts[flag] === undefined) opts[flag] = Array.isArray(v) ? v.join(',') : flag === 'smooth' ? (v === true ? true : undefined) : String(v);
   }
   if (positional.length === 0) {
@@ -145,7 +152,24 @@ const fixedCost = opts['fixed-cost'] !== undefined ? num(opts['fixed-cost'], '--
 const switchingCost = opts['switching-cost'] !== undefined ? num(opts['switching-cost'], '--switching-cost', { exclusive: false }) : undefined;
 const incumbentShare = opts['incumbent-share'] !== undefined ? num(opts['incumbent-share'], '--incumbent-share', { exclusive: false }) : undefined;
 const incumbentPrice = opts['incumbent-price'] !== undefined ? num(opts['incumbent-price'], '--incumbent-price', { exclusive: false }) : undefined;
-const switchingOpts = { switchingCost, incumbentShare, incumbentPrice };
+let featureWeights;
+if (opts['feature-weights'] !== undefined) {
+  featureWeights = {};
+  for (const pair of String(opts['feature-weights']).split(',').map(x => x.trim()).filter(Boolean)) {
+    const i = pair.lastIndexOf('=');
+    const w = i === -1 ? NaN : Number(pair.slice(i + 1));
+    if (i < 1 || !Number.isFinite(w)) fail(`--feature-weights: "${pair}" is not NAME=WEIGHT (e.g. "Feature A=3,Feature B=1")`);
+    featureWeights[pair.slice(0, i).trim()] = w;
+  }
+  if (Object.keys(featureWeights).length === 0) fail('--feature-weights needs at least one NAME=WEIGHT');
+}
+let mustHave;
+if (opts['must-have'] !== undefined) {
+  mustHave = String(opts['must-have']).split(',').map(x => x.trim()).filter(Boolean);
+  if (mustHave.length === 0) fail('--must-have needs at least one feature');
+}
+if ((featureWeights || mustHave) && !features) fail('--feature-weights and --must-have need --features: without declared features they are not evaluated');
+const marketOpts = { switchingCost, incumbentShare, incumbentPrice, featureWeights, mustHave };
 const hasSwitching = switchingCost !== undefined || incumbentShare !== undefined || incumbentPrice !== undefined;
 const MAX_AGENTS = 1000000;
 const numAgents = opts.agents !== undefined ? num(opts.agents, '--agents', { integer: true }) : 30;
@@ -417,7 +441,7 @@ function main() {
     const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : undefined;
     let chk;
     try {
-      chk = checkObserved({ price: checkPrice, buyers, total, runs, seed, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments, ...switchingOpts });
+      chk = checkObserved({ price: checkPrice, buyers, total, runs, seed, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments, ...marketOpts });
     } catch (e) {
       fail(e.message);
     }
@@ -444,7 +468,7 @@ function main() {
       if (scenarios.length === 0) fail('--wtp-grid needs at least one MIN,MAX pair');
       let sens;
       try {
-        sens = sensitivitySweep({ ...switchingOpts, minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpDistribution, scenarios });
+        sens = sensitivitySweep({ ...marketOpts, minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpDistribution, scenarios });
       } catch (e) {
         fail(e.message);
       }
@@ -454,7 +478,7 @@ function main() {
 
     let res;
     try {
-      res = sweepPrices({ ...switchingOpts, minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments });
+      res = sweepPrices({ ...marketOpts, minPrice, maxPrice, step, runs, numAgents, seed, unitCost, fixedCost, marketSize, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments });
     } catch (e) {
       fail(e.message);
     }
@@ -563,7 +587,7 @@ function main() {
   const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : 1;
 
   if (runs > 1) {
-    const mc = runMonteCarlo({ ...switchingOpts, price, tolerance, persona, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, runs, numAgents, wtpDistribution, segments });
+    const mc = runMonteCarlo({ ...marketOpts, price, tolerance, persona, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, runs, numAgents, wtpDistribution, segments });
     if (machine) printWtpInfo();
     if (format === 'json') {
       console.log(JSON.stringify({ ...mc, wtp: wtpInfo }, null, 2));
@@ -602,7 +626,7 @@ function main() {
     return;
   }
 
-  const r = quickValidate(price, tolerance, persona, { ...switchingOpts, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, numAgents, wtpDistribution, segments });
+  const r = quickValidate(price, tolerance, persona, { ...marketOpts, featuresOffered: features, unitCost, fixedCost, marketSize, seed, wtpSamples, wtpSmoothing, numAgents, wtpDistribution, segments });
   if (machine) printWtpInfo();
   if (format === 'json') {
     const { agentDetails, ...summary } = r;
@@ -626,6 +650,11 @@ function main() {
   console.log(`Buy: ${r.buyCount} of ${r.totalAgents} agents (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
   console.log(`Quality Score: ${r.qualityScore}%`);
 if (r.segmentBreakdown) { console.log('By segment:'); r.segmentBreakdown.forEach(g => console.log(segmentLine(g))); }
+  if (r.featureBreakdown) {
+    const fb = r.featureBreakdown;
+    console.log(`Must-have: ${fb.mustHave.map(m => `${m.feature} (${m.offered ? 'offered' : 'NOT offered'})`).join(', ')}`);
+    if (fb.dealbreakerCount > 0) console.log(`  ${fb.dealbreakerCount} of ${r.totalAgents} agents (${pct(fb.dealbreakerCount / r.totalAgents * 100)}) need a must-have you do not offer: they never buy`);
+  }
   if (r.incumbentBreakdown) {
     const ib = r.incumbentBreakdown;
     console.log(switchingLine(price));

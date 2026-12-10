@@ -695,6 +695,47 @@ Average PMF at **$49** (WTP $30–$80, 300 runs) depending on the features you o
 
 Since the result is random, **run it several times**, use `--seed` or raise `numAgents` before drawing conclusions. These numbers depend on the default WTP range ($30–$80): if you sell something more expensive or cheaper, adjust it with `--wtp MIN,MAX` (CLI) or `persona.wtpRange` / `wtpRange` (code). An invalid range (`min >= max`, negative) throws `RangeError`.
 
+### Weighted features and must-haves (`--feature-weights`, `--must-have`)
+
+![PMF at $40: offering only A, with A weighing 5x, offering A-B-C, with D as a must-have, and adding D](docs/weighted.gif)
+
+By default every feature an agent needs counts the same. Real customers do not: one feature decides the purchase and another is nice to have. Two options (both need `--features`) describe that:
+
+- `--feature-weights "Feature A=3,Feature B=1"`: how much each feature matters (default 1; 0 means irrelevant). The coverage an agent sees is weighted: if they need A (3) and B (1) and you offer only A, their coverage is 3/4, not 1/2.
+- `--must-have "Feature D"`: a **deal-breaker**. An agent who needs a must-have you do not offer never buys, whatever the price.
+
+```bash
+node src/cli.js 40 --seed 1 --agents 2000 --features "Feature A,Feature B,Feature C"
+```
+
+```
+Price: $40
+Features: Feature A, Feature B, Feature C
+PMF Score: 70.2%
+Buy: 1404 of 2000 agents (maybe: 542, no-buy: 54)
+```
+
+If most customers will not look at you without D:
+
+```bash
+node src/cli.js 40 --seed 1 --agents 2000 --features "Feature A,Feature B,Feature C" --must-have "Feature D"
+```
+
+```
+Price: $40
+Features: Feature A, Feature B, Feature C
+PMF Score: 32.85%
+Buy: 657 of 2000 agents (maybe: 167, no-buy: 1176)
+Quality Score: 66.92%
+Must-have: Feature D (NOT offered)
+```
+
+- The result lists the must-haves (offered or not) and how many agents are lost to them (`featureBreakdown` in the json). Offering D removes the deal-breakers.
+- Weights also feed the Quality Score. Without the options, results are identical to before.
+- Names must be features that exist in the market (the five built-in ones, your persona's or segments' `featuresNeeded`, or the ones you offer); a typo is an error, not a silent zero.
+- It works in every command (price, `--runs`, `sweep`, `--wtp-grid`, `check`) and in `--config` (`"featureWeights": { "Feature A": 3 }`, `"mustHave": ["Feature A"]`). In code: `runAbsSimulation({ featuresOffered, featureWeights, mustHave, ... })`.
+- Weights and deal-breakers are **your assumption** about what customers value. If you can ask them (which feature would make you not buy?), put that in; otherwise it is another thing to verify.
+
 ### Model limitations
 
 ![The simplifications of the model](docs/model-limits.gif)

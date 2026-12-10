@@ -59,6 +59,19 @@ D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featur
   D.switch = { off: pts(sw(o)), on: pts(sw({ ...o, switchingCost: 20, incumbentShare: 0.6 })) };
 }
 
+// Weighted and must-have features at $40 (WTP $30-80), 10000 agents, same seed
+{
+  const f = o => run({ price: 40, numAgents: 10000, seed: 3, wtpRange: [30, 80], ...o }).pmfScore;
+  const A = ['Feature A'], ABC = ['Feature A', 'Feature B', 'Feature C'], ABCD = ABC.concat('Feature D');
+  D.fw = [
+    { label: 'Offer only A', pmf: f({ featuresOffered: A }) },
+    { label: '... and A matters 5x', pmf: f({ featuresOffered: A, featureWeights: { 'Feature A': 5 } }) },
+    { label: 'Offer A, B, C', pmf: f({ featuresOffered: ABC }) },
+    { label: '... but D is a must-have', pmf: f({ featuresOffered: ABC, mustHave: ['Feature D'] }) },
+    { label: '... and you add D', pmf: f({ featuresOffered: ABCD, mustHave: ['Feature D'] }) }
+  ];
+}
+
 // Van Westendorp curves from the example survey (same definitions as the parser)
 {
   const text = fs.readFileSync(path.join(REPO, 'examples', 'van-westendorp.csv'), 'utf8');

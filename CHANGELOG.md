@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **Weighted features and must-haves**: `--feature-weights "Feature A=3,Feature B=1"` and `--must-have "Feature D"` (and the same library options and `--config` keys `featureWeights`, `mustHave`). Coverage is weighted by how much each feature matters; an agent who needs a must-have you do not offer never buys. Results carry a `featureBreakdown`. Names are validated (a typo is an error).
+
 ## 2.8.0
 
 ### New
