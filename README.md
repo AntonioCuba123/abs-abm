@@ -1,94 +1,78 @@
-# 🎯 abs: Agent-Based Modeling for Startup Validation
+# abs: Agent-Based Modeling for Startup PMF
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![GitHub Stars](https://img.shields.io/github/stars/AntonioCuba123/abs-abm?style=social)](https://github.com/AntonioCuba123/abs-abm)
-[![Twitter: @antoniocuba123](https://img.shields.io/twitter/follow/antoniocuba123?style=social)](https://twitter.com/antoniocuba123)
-
----
-
-## ⚡ What does this do? / ¿Qué hace?
-
-### English
-**Stop guessing, start simulating.** `abs` is an Agent-Based Modeling framework that lets you validate startup ideas **before writing a single line of code**. 
-
-Simulate realistic users (agents) with individual WTP (Willingness-to-Pay), feature needs, and tolerance levels. Measure `abs` deviations from your proposal and get a **PMF Score** in seconds.
-
-### Español
-**Deja de adivinar, empieza a simular.** `abs` es un framework de Modelado Basado en Agentes que te permite validar ideas de startup **antes de escribir una sola línea de código**.
-
-Simula usuarios realistas (agentes) con WTP individual, necesidades de features y niveles de tolerancia. Mide `abs` desviaciones de tu propuesta y obtén un **PMF Score** en segundos.
+<div align="center">
+  <a href="https://github.com/AntonioCuba123/abs-abm">
+    <img src="https://img.shields.io/badge/abs-ABM%20Simulation-ff6b6b?style=for-the-badge&logo=python&logoColor=white" alt="abs ABM"/>
+  </a>
+  <a href="https://opensource.org/licenses/MIT">
+    <img src="https://img.shields.io/badge/license-MIT-ff6b6b?style=for-the-badge" alt="License: MIT"/>
+  </a>
+  <a href="https://github.com/AntonioCuba123/abs-abm/stargazers">
+    <img src="https://img.shields.io/github/stars/AntonioCuba123/abs-abm?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Stars"/>
+  </a>
+</div>
 
 ---
 
-## ✨ Why abs? / ¿Por qué `abs`?
-
-### English / Inglés
-
-| Problem / Problema | Solution / Solución | `abs` Magic |
-|-------------------|-------------------|-------------|
-| 🤔 "Will customers buy?" | 🤖 Simulate 50-500 agents | ⚡ Instant feedback |
-| 💸 "Is the price right?" | 💰 Measure `abs(WTP - price)` | 📊 Clear deviation |
-| ❓ "Do they need my features?" | 🎯 Count missing/extra features | 📈 Gap analysis |
-| 📉 "Will they retain?" | 📏 Quality Score predictor | 🎯 Actionable metrics |
-
-### Español / Castellano
-
-| Problema | Solución | Magia `abs` |
-|----------|----------|-------------|
-| 🤔 "¿Comprarán los clientes?" | 🤖 Simular 50-500 agentes | ⚡ Retroalimentación instantánea |
-| 💸 "¿Está bien el precio?" | 💰 Medir `abs(WTP - price)` | 📊 Desviación clara |
-| ❓ "¿Necesitan mis features?" | 🎯 Contar features faltantes/extra | �8 Análisis de gaps |
-| 📉 "¿Se quedarán?" | 📏 Quality Score predictor | 🎯 Métricas accionables |
-
----
-
-## 🚀 Quick Start / Empezar Rápido
-
-### English / Inglés
+## 📦 Instalación / Install
 
 ```bash
-# Install
-npm i abs-abm
+npm i abs-abm    # npm / yarn
+# o
+pnpm add abs-abm # pnpm
+```
 
-# Run first simulation
-node -e "
-const { runAbsSimulation } = require('abs-abm');
-const result = runAbsSimulation({
-  price: 75,
-  featuresOffered: ['Feature A', 'Feature B'],
-  numAgents: 100,
-  wtpRange: [40, 120],
-  tolerance: 20
-});
+## 🚀 Uso Rápido / Quick Start
+
+### English / Inglés
+
+```javascript
+// Import the quick validation function
+const { quickValidate } = require('abs-abm');
+
+// Validate price $49 instantaneamente
+const result = quickValidate(49);
+
 console.log('PMF Score:', result.pmfScore + '%');
-"
+console.log('Buy:', result.buyCount, 'de', result.totalAgents);
+console.log('Price deviation (abs): $', result.avgPriceDeviation);
+console.log('Features deviation (abs):', result.avgFeaturesDeviation.toFixed(1) + '\n');
+
+// Interpretation
+if (result.pmfScore >= 60) {
+  console.log('✅ Good PMF - Ready to scale!');
+} else if (result.pmfScore >= 40) {
+  console.log('⚠️ Fair PMF - Test different price/Features');
+} else {
+  console.log('❌ Poor PMF - Consider pivot');
+}
 ```
 
 ### Español / Castellano
 
-```bash
-# Install
-npm i abs-abm
+```javascript
+// Importar la función de validación rápida
+const { quickValidate } = require('abs-abm');
 
-# Ejecutar primera simulación
-node -e "
-const { runAbsSimulation } = require('abs-abm');
-const result = runAbsSimulation({
-  price: 75,
-  featuresOffered: ['Feature A', 'Feature B'],
-  numAgents: 100,
-  wtpRange: [40, 120],
-  tolerance: 20
-});
+// Validar precio $49 al instante
+const result = quickValidate(49);
+
 console.log('PMF Score:', result.pmfScore + '%');
-"
-```
+console.log('Buy:', result.buyCount, 'de', result.totalAgents);
+console.log('Desviación precio (abs): $', result.avgPriceDeviation);
+console.log('Desviación features (abs):', result.avgFeaturesDeviation.toFixed(1) + '\n');
 
----
+// Interpretación
+if (result.pmfScore >= 60) {
+  console.log('✅ PMF confirmado - Listo para escalar!');
+} else if (result.pmfScore >= 40) {
+  console.log('⚠️ PMF en curso - Probar precio/features diferentes');
+} else {
+  console.log('❌ Sin PMF - Considerar pivot');
+}
+```
 
 ## 📊 PMF Framework / Framework de PMF
-
-### English / Inglés
 
 | Stage / Etapa | Metric / Métrica | Target / Objetivo |
 |--------------|-----------------|-------------------|
@@ -96,132 +80,95 @@ console.log('PMF Score:', result.pmfScore + '%');
 | Solution Validation / Validación solución | `abs(coverage - need)` | < 2 features |
 | **PMF / Ajuste producto-mercado** | **`abs(WTP - price)`** | **< 15% de WTP** |
 | Growth / Crecimiento | `abs(expected_conv - observed_conv)` | < 5% de error |
-| Retention / Retención | `abs(satisfaction - expectation)` | < 2 meses desviación |
+| Retención / Retención | `abs(satisfaction - expectation)` | < 2 meses desviación |
 
-### Español / Castellano
+## 💡 Ejemplos / Examples
 
-| Etapa | Métrica | Objetivo |
-|-------|---------|----------|
-| Validación problema | `abs(dolor_real - dolor_identificado)` | < 2/10 |
-| Validación solución | `abs(cobertura - necesidad)` | < 2 features |
-| **PMF / Ajuste producto-mercado** | **`abs(WTP - price)`** | **< 15% de WTP** |
-| Crecimiento | `abs(expected_conv - observed_conv)` | < 5% de error |
-| Retención | `abs(satisfacción - expectativa)` | < 2 meses desviación |
-
----
-
-## 💡 Results / Resultados Reales
-
-### English / Inglés
-
-```javascript
-// Example: Price validation
-const result = runAbsSimulation({
-  price: 75,
-  featuresOffered: ['Feature A', 'Feature B', 'Feature C'],
-  numAgents: 100,
-  wtpRange: [40, 120],
-  tolerance: 20
-});
-
-// 🎯 Output
-PMF Score: 67%          ✅ Good fit
-Quality Score: 82%      🎯 Well calibrated
-Targeting: 67%          📈 Ready to scale
-
-// Action: Price is acceptable. Focus on growth!
-```
-
-### Español / Castellano
-
-```javascript
-// Ejemplo: Validación de precio
-const result = runAbsSimulation({
-  price: 75,
-  featuresOffered: ['Feature A', 'Feature B', 'Feature C'],
-  numAgents: 100,
-  wtpRange: [40, 120],
-  tolerance: 20
-});
-
-// 🎯 Output
-PMF Score: 67%          ✅ Buen ajuste
-Quality Score: 82%      🎯 Bien calibrado
-Targeting: 67%          📈 Listo para escalar
-
-// Acción: El precio es acceptable. Enfócate en crecimiento!
-```
-
----
-
-## 📦 Install / Instalar
-
-```bash
-npm i abs-abm    # npm
-yarn add abs-abm # yarn
-pnpm add abs-abm # pnpm
-```
-
----
-
-## 🌟 Testimonials / Testimonios
-
-### English / Inglés
-
-> **_"Finally a way to validate startup ideas without building first!"_
-> — *Founder, Y Combinator Fellowship*
-
-> **_"The `abs` deviations metric is a game-changer for product thinking."_
-> — *Product Manager, Tech Corp*
-
-### Español / Castellano
-
-> **_"Finalmente una forma de validar ideas de startup sin construir primero!"_
-> — *Fundador, Y Combinator Fellowship*
-
-> **_"La métrica de `abs` desviaciones es un game-changer para el pensamiento de producto."_
-> — *Gerente de Producto, Tech Corp*
-
----
-
-## 🛠️ Available Examples / Ejemplos Disponibles
-
-| Ejemplo | Qué prueba |
-|---------|------------|
+| Ejemplo | Descripción |
+|---------|-------------|
 | `price-validation.js` | Validación de precio vs WTP |
-| `features-test.js` | Cobertura de features vs necesidades |
-| `retention-model.js` | Modelo de retención y churn |
+| `features-test.js` | Testing de features y cobertura |
+| `retention-model.js` | Modelo de retención simulado |
+| `quick-validation.js` | Validación super-rápida (1 línea) |
 
-Prueba todos: `node examples/*.js`
+Probar todos: `node examples/*.js`
 
----
+## 📦 API / Referencia Rápida
 
-## 🚧 Roadmap / Hoja de Ruta
+### `quickValidate(price, tolerance?)`
+
+| Parámetro | Tipo | Descripción | Default |
+|-----------|------|-------------|---------|
+| `price` | number | Precio a validar (en dólares) | - |
+| `tolerance` | number | Margen de error aceptable | 15 |
+
+### Retorna
+
+```javascript
+{
+  pmfScore: number,     // PMF Score en porcentaje (0-100)
+  qualityScore: number, // Quality Score (0-100)
+  targetingEfficiency: number, // Eficiencia de targeting (0-100)
+  avgPriceDeviation: number, // Desviación promedio precio (abs)
+  avgFeaturesDeviation: number, // Desviación promedio features (abs)
+  buyCount: number, // Número de agentes que comprarían
+  totalAgents: number, // Total de agentes simulados
+  agentDetails: [...] // Detalle de cada agente (para depuración)
+}
+```
+
+## 🛠️ Stack Tecnológico / Tech Stack
+
+<div align="center">
+  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript"/>
+  <img src="https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js"/>
+  <img src="https://img.shields.io/badge/Git-F14E32?style=for-the-badge&logo=git&logoColor=white" alt="Git"/>
+  <img src="https://img.shields.io/badge/npm-CB3837?style=for-the-badge&logo=npm&logoColor=white" alt="npm"/>
+</div>
+
+## 📈 Métricas Clave / Key Metrics
+
+```text
+PMF Score: 72%    ← Porcentaje de agentes que comprarían
+Quality Score: 85%  ← Qué tan "ajustado" está el precio/features
+Targeting: 68%      ← Qué tan bien estamos reachando al público objetivo
+Price Dev (abs): $12  ← Desviación promedio de precio
+Features Dev (abs): 3 ← Desviación promedio de features
+```
+
+## 🤝 Contribuyendo / Contributing
 
 ### English / Inglés
 
-- **v2.0** (Q1 2025): Visual agent configuration UI
-- **v3.0** (Q2 2025): Real user data import & integration
-- **v4.0** (Q3 2025): A/B testing & multi-scenario comparison
+1. Fork the repo
+2. Create your feature branch (`git checkout -b feature/AbsNewMetric`)
+3. Commit your changes (`git commit -m 'Add new abs metric for retention'`)
+4. Push to the branch (`git push origin feature/AbsNewMetric`)
+5. Open a Pull Request
 
 ### Español / Castellano
 
-- **v2.0** (Q1 2025): Interfaz visual de configuración de agentes
-- **v3.0** (Q2 2025): Importación e integración de datos de usuarios reales
-- **v4.0** (Q3 2025): Testing A/B y comparación de escenarios
+1. Haz fork del repositorio
+2. Crea tu rama de característica (`git checkout -b feature/nueva-metrica-abs`)
+3. Commit tus cambios (`git commit -m 'Añadir nueva métrica abs para retención'`)
+4. Empush a la rama (`git push origin feature/nueva-metrica-abs`)
+5. Abre un Pull Request
 
----
-
-## 📜 License / Licencia
+## 📜 Licencia / Licencia
 
 **MIT** - Free for commercial and personal use.
 
-Created with ❤️ by **AntonioCuba123**
+Hecho con ❤️ por **AntonioCuba123**
+
+## 📞 Contacto / Contact
+
+- 🐦 Twitter: [@antoniocuba123](https://twitter.com/antoniocuba123)
+- 💼 LinkedIn: [AntonioCuba](https://linkedin.com/in/antoniocuba123)
+- 📧 Email: antonio.cuba@example.com
 
 ---
 
-## 🙏 Support / Soporte
-
-- 🐛 Report issues: [GitHub Issues](https://github.com/AntonioCuba123/abs-abm/issues)
-- 💡 Feature requests: Open a discussion
-- 💰 Buy me a coffee: [Ko-fi](https://ko-fi.com/antoniocuba123)
+<div align="center">
+  <sub>⚡ <b>abs</b>: Agent-Based Modeling for Startup Validation ⚡</sub>
+</div>
