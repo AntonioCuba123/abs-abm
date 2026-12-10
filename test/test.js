@@ -154,6 +154,24 @@ for (const bad of [{ minPrice: 0, maxPrice: 5 }, { minPrice: 5, maxPrice: 5 }, {
   assert.throws(() => sweepPrices(bad), RangeError, `debería rechazar ${JSON.stringify(bad)}`);
 }
 
+// Barrido: los precios conservan la precisión de las entradas (hallazgo de revisión)
+assert.deepStrictEqual(sweepPrices({ minPrice: 0.001, maxPrice: 0.004, step: 0.001, runs: 2 }).points.map(p => p.price), [0.001, 0.002, 0.003, 0.004]);
+assert.deepStrictEqual(sweepPrices({ minPrice: 0.014, maxPrice: 0.016, step: 0.001, runs: 1 }).points.map(p => p.price), [0.014, 0.015, 0.016]);
+assert.deepStrictEqual(sweepPrices({ minPrice: 0.1, maxPrice: 0.5, step: 0.1, runs: 1 }).points.map(p => p.price), [0.1, 0.2, 0.3, 0.4, 0.5]);
+assert.deepStrictEqual(sweepPrices({ minPrice: 1e-7, maxPrice: 4e-7, step: 1e-7, runs: 1 }).points.map(p => p.price), [1e-7, 2e-7, 3e-7, 4e-7]);
+const tiny = sweepPrices({ minPrice: 0.001, maxPrice: 0.004, step: 0.001, runs: 5 });
+assert.ok(tiny.points.every(p => p.expectedRevenue > 0), 'el ingreso sub-centavo no debe redondearse a 0');
+for (const p of sw.points) assert.ok(p.price >= 20 && p.price <= 100, 'los precios quedan dentro del rango pedido');
+
+// CLI del barrido: avisa cuando el último precio evaluado no llega al máximo pedido
+const { execFileSync } = require('child_process');
+const cli = (...a) => execFileSync(process.execPath, [require('path').join(__dirname, '..', 'src', 'cli.js'), ...a], { encoding: 'utf8' });
+const uneven = cli('sweep', '20', '39', '--step', '10');
+assert.ok(uneven.includes('el último precio evaluado es $30 (pediste hasta $39)'), 'debe avisar que el último precio evaluado es $30');
+assert.ok(uneven.includes('extremo del rango evaluado'), 'el óptimo en el último precio evaluado debe avisar de extremo');
+const interior = cli('sweep', '20', '100', '--step', '10', '--cost', '20');
+assert.ok(!interior.includes('extremo del rango'), 'un óptimo interior no debe avisar de extremo');
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

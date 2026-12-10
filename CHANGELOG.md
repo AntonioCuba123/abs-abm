@@ -7,6 +7,7 @@
 - Opciones del barrido: `--step`, `--runs`, además de `--wtp`, `--features`, `--cost` y `--seed`.
 - Avisos cuando el óptimo cae en un extremo del rango o ningún precio deja ganancia.
 - El CLI ahora tiene `--help` con subcomandos y opciones.
+- Los precios del barrido conservan la precisión de las entradas (soporta precios y pasos sub-centavo) y el aviso de extremo se evalúa sobre el último precio realmente evaluado.
 
 ## 2.1.0
 

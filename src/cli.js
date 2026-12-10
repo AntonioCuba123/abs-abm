@@ -125,8 +125,13 @@ if (positional[0] === 'sweep') {
   if (res.plateau.min !== null) {
     console.log(`Zona casi óptima (≥98% del máximo de ${hasCost ? 'ganancia' : 'ingreso'}): $${res.plateau.min}–$${res.plateau.max}`);
   }
-  if (bestRev === minPrice || bestProfit === minPrice || bestRev === maxPrice || bestProfit === maxPrice) {
-    console.log('⚠ El óptimo cae en un extremo del rango: amplíalo para confirmar que no hay uno mejor fuera.');
+  const firstPrice = res.points[0].price;
+  const lastPrice = res.points[res.points.length - 1].price;
+  if (lastPrice < maxPrice) {
+    console.log(`ℹ Con --step ${step ?? 'automático'} el último precio evaluado es $${lastPrice} (pediste hasta $${maxPrice}).`);
+  }
+  if ([bestRev, bestProfit].some(p => p !== undefined && (p === firstPrice || p === lastPrice))) {
+    console.log('⚠ El óptimo cae en un extremo del rango evaluado: amplíalo para confirmar que no hay uno mejor fuera.');
   }
   console.log(`(Semilla base ${seed === undefined ? 1 : seed}: el barrido es reproducible)`);
   process.exit(0);
