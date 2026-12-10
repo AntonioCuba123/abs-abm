@@ -2,7 +2,9 @@
 // CLI:
 //   abs <precio> [tolerancia] [opciones]
 //   abs sweep <min> <max> [--step N] [--runs N] [opciones]
-const { quickValidate, sweepPrices } = require('./simulation');
+const fs = require('fs');
+const { quickValidate, sweepPrices, summarizeWtp } = require('./simulation');
+const { parseWtpCsv } = require('./data');
 
 const USAGE = `Uso:
   abs <precio> [tolerancia] [opciones]            Evalúa un precio
@@ -11,6 +13,9 @@ const USAGE = `Uso:
 Opciones:
   --features "Feature A,Feature B"   features que ofreces (si no, solo se evalúa el precio)
   --wtp MIN,MAX                      rango de lo que paga tu cliente (por defecto 30,80)
+  --wtp-file FILE.csv                observed WTP responses (one number per line, or a CSV column)
+  --wtp-col NAME|N                   which CSV column holds the WTP (name or 1-based index)
+  --smooth                           smooth the observed WTP distribution (helps with small samples)
   --cost N                           costo unitario: muestra ganancia esperada
   --seed N                           semilla (resultado reproducible)
 
@@ -20,7 +25,8 @@ Ejemplos:
   abs 150 --wtp 100,300        # cliente que paga entre $100 y $300
   abs 49 --cost 20             # con costo unitario de $20: muestra la ganancia esperada
   abs 49 --features "Feature A,Feature B" --seed 42
-  abs sweep 20 100 --cost 20   # curva de precios y precio óptimo por ingreso y por ganancia`;
+  abs sweep 20 100 --cost 20   # curva de precios y precio óptimo por ingreso y por ganancia
+  abs sweep 5 15 --wtp-file survey.csv --cost 3   # usa respuestas reales en vez de un rango supuesto`;
 
 function fail(msg) {
   console.error((msg ? msg + '\n' : '') + USAGE);
@@ -41,7 +47,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -49,6 +55,8 @@ for (let i = 0; i < args.length; i++) {
     const v = args[++i];
     if (v === undefined) fail(`Falta el valor de ${a}`);
     opts[a.slice(2)] = v;
+  } else if (a === '--smooth') {
+    opts.smooth = true;
   } else if (a === '-h' || a === '--help') {
     console.log(USAGE);
     process.exit(0);
@@ -72,6 +80,36 @@ if (opts.wtp !== undefined) {
   }
 }
 const unitCost = opts.cost !== undefined ? num(opts.cost, '--cost', { exclusive: false }) : undefined;
+// Observed WTP data (calibration)
+let wtpSamples;
+let wtpInfo;
+if (opts['wtp-file'] !== undefined) {
+  if (wtpRange) fail('Use either --wtp (assumed range) or --wtp-file (observed data), not both');
+  let text;
+  try {
+    text = fs.readFileSync(opts['wtp-file'], 'utf8');
+  } catch (e) {
+    fail(`Cannot read ${opts['wtp-file']}: ${e.message}`);
+  }
+  try {
+    const parsed = parseWtpCsv(text, { column: opts['wtp-col'] });
+    wtpSamples = parsed.values;
+    wtpInfo = { ...summarizeWtp(wtpSamples), skipped: parsed.skipped, column: parsed.column };
+  } catch (e) {
+    fail(`${opts['wtp-file']}: ${e.message}`);
+  }
+} else if (opts['wtp-col'] !== undefined || opts.smooth) {
+  fail('--wtp-col and --smooth require --wtp-file');
+}
+const wtpSmoothing = Boolean(opts.smooth);
+
+function printWtpInfo() {
+  if (!wtpInfo) return;
+  console.log(`WTP data: ${opts['wtp-file']} · column "${wtpInfo.column}" · n=${wtpInfo.n} · median ${money(wtpInfo.median)} · 10th–90th percentile ${money(wtpInfo.p10)}–${money(wtpInfo.p90)}` + (wtpSmoothing ? ' · smoothed' : ''));
+  if (wtpInfo.skipped) console.log(`ℹ ${wtpInfo.skipped} row(s) skipped (not a positive number).`);
+  if (wtpInfo.n < 20) console.log(`⚠ Only ${wtpInfo.n} responses: the demand curve will be coarse. Collect more data or try --smooth.`);
+}
+
 let seed;
 if (opts.seed !== undefined) {
   seed = Number(opts.seed);
@@ -90,7 +128,7 @@ if (positional[0] === 'sweep') {
 
   let res;
   try {
-    res = sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, persona, featuresOffered: features });
+    res = sweepPrices({ minPrice, maxPrice, step, runs, seed, unitCost, persona, featuresOffered: features, wtpSamples, wtpSmoothing });
   } catch (e) {
     fail(e.message);
   }
@@ -103,8 +141,9 @@ if (positional[0] === 'sweep') {
   const BAR = 24;
 
   const w = wtpRange || [30, 80];
-  console.log(`Barrido de precios $${minPrice}–$${maxPrice} · ${res.points.length} precios · ${runs} corridas × 30 agentes · WTP $${w[0]}–$${w[1]}` +
+  console.log(`Barrido de precios $${minPrice}–$${maxPrice} · ${res.points.length} precios · ${runs} corridas × 30 agentes · ${wtpInfo ? 'WTP observado' : `WTP $${w[0]}–$${w[1]}`}` +
     (hasCost ? ` · costo ${money(unitCost)}` : '') + (features ? ` · features: ${features.join(', ')}` : ''));
+  printWtpInfo();
   console.log('');
   console.log(`${'Precio'.padStart(8)} ${'PMF'.padStart(7)} ${'Ingreso'.padStart(9)}` + (hasCost ? ` ${'Ganancia'.padStart(9)}` : '') + `  Barra: ${hasCost ? 'ganancia' : 'ingreso'}`);
   for (const p of res.points) {
@@ -145,10 +184,11 @@ if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(tolerance) || tole
   fail();
 }
 
-const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, seed });
+const r = quickValidate(price, tolerance, persona, { featuresOffered: features, unitCost, seed, wtpSamples, wtpSmoothing });
 console.log(`Precio: $${price}`);
 if (features) console.log(`Features: ${features.join(', ')}`);
 if (wtpRange) console.log(`WTP simulado: $${wtpRange[0]}–$${wtpRange[1]}`);
+printWtpInfo();
 console.log(`PMF Score: ${r.pmfScore}%`);
 console.log(`Buy: ${r.buyCount} de ${r.totalAgents} agentes (maybe: ${r.maybeCount}, no-buy: ${r.noBuyCount})`);
 console.log(`Quality Score: ${r.qualityScore}%`);

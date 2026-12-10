@@ -148,9 +148,33 @@ Si el óptimo se mueve tanto, **no tomes la decisión con el simulador**: úsalo
 | **Nuevo producto para tus clientes actuales** | `--wtp` con lo que ya pagan y las features que usan | Si lo comprarían a ese precio |
 | **Conversar o enseñar sobre precios** | Mostrar el barrido en una reunión o taller | Una discusión con números en pantalla |
 
+### Calibra con tus datos reales (`--wtp-file`)
+
+Si preguntaste a tus clientes "¿cuál es lo máximo que pagarías por esto?", usa las respuestas en lugar de un rango supuesto. Un archivo CSV con un número por línea (o una columna) basta:
+
+```bash
+node src/cli.js sweep 5 15 --step 1 --wtp-file examples/wtp-survey.csv --cost 3
+```
+
+```
+WTP data: examples/wtp-survey.csv · column "wtp" · n=40 · median $7.50 · 10th–90th percentile $5.50–$11.55
+  Precio     PMF   Ingreso  Ganancia
+      $6   85.4%     $5.12     $2.56   ◀ ingreso máx
+      $7   72.2%     $5.06     $2.89   ◀ ganancia máx
+      $8   47.6%     $3.81     $2.38
+(…)
+```
+
+- `--wtp-col NOMBRE|N` elige la columna si el CSV tiene varias (por defecto usa la llamada `wtp`).
+- `--smooth` suaviza la distribución con una muestra pequeña (con 5 respuestas la curva es muy escalonada).
+- No se combina con `--wtp`: o datos observados o un rango supuesto.
+- Con menos de 20 respuestas el CLI avisa de que la curva es burda; con menos de 5 se niega.
+- **`examples/wtp-survey.csv` es sintético** (40 respuestas inventadas); reemplázalo por tus datos.
+- Ojo: lo que la gente *dice* que pagaría suele exceder lo que paga. Úsalo para comparar precios entre sí, no como pronóstico de ventas.
+
 ### Lo que el simulador no hace (todavía)
 
-- **No usa tus datos reales**: el WTP es una distribución uniforme que tú indicas, no se calibra con ventas ni encuestas.
+- **No usa datos de ventas**: puede calibrarse con respuestas de encuesta (`--wtp-file`), pero no con historial de compras ni con experimentos.
 - **No modela** competencia, recompra o retención, estacionalidad ni límites de capacidad (si solo atiendes 40 clientes, el precio óptimo real puede ser mayor).
 - **Es relativo**: compara escenarios entre sí; no predice ventas absolutas.
 

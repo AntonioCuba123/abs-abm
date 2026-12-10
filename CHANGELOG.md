@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0
+
+### Nuevo
+- **Calibración con datos reales**: `--wtp-file FILE.csv` (+ `--wtp-col`, `--smooth`) y la opción `wtpSamples` / `wtpSmoothing` de la API. Los agentes remuestrean respuestas reales de "¿cuál es lo máximo que pagarías?" en lugar de usar un rango uniforme supuesto. Funciona en el modo de precio único y en `abs sweep`.
+- `parseWtpCsv()` (`src/data.js`): una columna o varias (coma, `;` o tabulador), encabezado opcional, símbolos de moneda, BOM, comentarios `#`; las filas no numéricas se cuentan y se avisan.
+- `summarizeWtp()` exportada. Avisos con menos de 20 respuestas; error con menos de 5.
+- `examples/wtp-survey.csv`: datos **sintéticos** de ejemplo.
+
 ## 2.2.0
 
 ### Nuevo

@@ -94,6 +94,42 @@ function positiveNumber(value, name, fallback, integer = false) {
   return value;
 }
 
+/** Quantile of a sorted array (linear interpolation). */
+function quantile(sorted, q) {
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+/**
+ * Validates observed WTP responses and returns a summary.
+ * @param {number[]} samples
+ * @returns {{n: number, min: number, p10: number, median: number, mean: number, p90: number, max: number}}
+ */
+function summarizeWtp(samples) {
+  if (!Array.isArray(samples) || samples.length < 5) {
+    throw new RangeError(`wtpSamples needs at least 5 values (got ${Array.isArray(samples) ? samples.length : typeof samples})`);
+  }
+  if (!samples.every(x => Number.isFinite(x) && x > 0)) {
+    throw new RangeError('wtpSamples must contain only finite numbers greater than 0');
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+  return { n: samples.length, min: sorted[0], p10: quantile(sorted, 0.1), median: quantile(sorted, 0.5), mean, p90: quantile(sorted, 0.9), max: sorted[sorted.length - 1] };
+}
+
+/** Silverman's rule-of-thumb bandwidth for kernel smoothing of the WTP sample. */
+function smoothingBandwidth(samples) {
+  const n = samples.length;
+  const mean = samples.reduce((a, b) => a + b, 0) / n;
+  const sd = Math.sqrt(samples.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
+  const sorted = [...samples].sort((a, b) => a - b);
+  const iqr = quantile(sorted, 0.75) - quantile(sorted, 0.25);
+  const spread = Math.min(sd, iqr / 1.34) || sd || mean * 0.01;
+  return 0.9 * spread * Math.pow(n, -0.2);
+}
+
 const FEATURE_POOL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
 const DEFAULT_WTP_RANGE = [30, 80];
 
@@ -122,6 +158,8 @@ function shuffle(list, rng) {
  * @param {number} [config.unitCost] - Costo por unidad vendida (>= 0). Si se da, el resultado incluye `expectedProfit`
  * @param {number} [config.seed] - Semilla opcional: con la misma semilla el resultado es idéntico entre corridas
  * @param {number[]} [config.wtpRange] - Rango de WTP [min, max]; tiene prioridad sobre persona.wtpRange
+ * @param {number[]} [config.wtpSamples] - Observed WTP responses (>= 5 positive numbers). Agents resample from them instead of using a uniform range. Cannot be combined with wtpRange
+ * @param {boolean} [config.wtpSmoothing=false] - With wtpSamples: add kernel noise (Silverman bandwidth) for a smoother demand curve on small samples
  * @param {number[]} [config.persona.wtpRange=[30, 80]] - Rango de WTP (Willingness to Pay) de tu ICP
  * @param {Array} [config.persona.featuresNeeded] - Features que tu ICP necesita obligatoriamente
  * @param {number} [config.persona.toleranceMultiplier=1.0] - Multiplicador de tolerancia para esta persona
@@ -141,12 +179,29 @@ function runAbsSimulation(config = {}) {
   if (unitCost !== undefined && (!Number.isFinite(unitCost) || unitCost < 0)) {
     throw new RangeError(`unitCost inválido: ${unitCost}. Debe ser un número >= 0`);
   }
-  // Prioridad: config.wtpRange > persona.wtpRange (ICP) > rango SaaS B2C por defecto
-  const wtpRange = config.wtpRange || config.persona?.wtpRange || DEFAULT_WTP_RANGE;
-
-  const [wtpMin, wtpMax] = wtpRange;
-  if (!Number.isFinite(wtpMin) || !Number.isFinite(wtpMax) || wtpMin < 0 || wtpMin >= wtpMax) {
-    throw new RangeError(`wtpRange inválido: [${wtpRange}]. Debe ser [min, max] con 0 <= min < max`);
+  // WTP source: observed samples (real data) or a uniform range.
+  // Range priority: config.wtpRange > persona.wtpRange (ICP) > default SaaS B2C range.
+  const wtpSamples = config.wtpSamples;
+  const wtpSmoothing = config.wtpSmoothing === true;
+  let wtpRange;
+  let wtpMin;
+  let wtpMax;
+  let meanWtp;
+  let bandwidth = 0;
+  if (wtpSamples !== undefined) {
+    if (config.wtpRange !== undefined || config.persona?.wtpRange !== undefined) {
+      throw new TypeError('Use either wtpSamples (observed data) or wtpRange (assumed range), not both');
+    }
+    const summary = summarizeWtp(wtpSamples);
+    meanWtp = summary.mean;
+    if (wtpSmoothing) bandwidth = smoothingBandwidth(wtpSamples);
+  } else {
+    wtpRange = config.wtpRange || config.persona?.wtpRange || DEFAULT_WTP_RANGE;
+    [wtpMin, wtpMax] = wtpRange;
+    if (!Number.isFinite(wtpMin) || !Number.isFinite(wtpMax) || wtpMin < 0 || wtpMin >= wtpMax) {
+      throw new RangeError(`wtpRange inválido: [${wtpRange}]. Debe ser [min, max] con 0 <= min < max`);
+    }
+    meanWtp = (wtpMin + wtpMax) / 2;
   }
 
   if (!Number.isFinite(minFeatureCoverage) || minFeatureCoverage < 0 || minFeatureCoverage > 1) {
@@ -162,11 +217,20 @@ function runAbsSimulation(config = {}) {
 
   // 1. INICIALIZAR Agentes (con configuración de ICP/buyer persona)
   const agents = [];
-  const meanWtp = (wtpMin + wtpMax) / 2;
 
   for (let i = 0; i < numAgents; i++) {
     // WTP aleatorio dentro del rango del segmento
-    const wtp = rng() * (wtpMax - wtpMin) + wtpMin;
+    let wtp;
+    if (wtpSamples !== undefined) {
+      // Bootstrap: resample a real response; optionally smooth with Gaussian kernel noise
+      wtp = wtpSamples[Math.floor(rng() * wtpSamples.length)];
+      if (bandwidth > 0) {
+        const z = Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng()); // Box-Muller
+        wtp = Math.max(wtp + bandwidth * z, meanWtp * 0.01);
+      }
+    } else {
+      wtp = rng() * (wtpMax - wtpMin) + wtpMin;
+    }
 
     // Features que necesita: las del ICP si existen; si no, 2-4 aleatorias del catálogo
     let featuresNeeded;
@@ -276,6 +340,8 @@ function runAbsSimulation(config = {}) {
  * @param {string[]} [options.featuresOffered] - Features que ofreces (`Feature A` … `Feature E`). Si se omite, solo se evalúa el precio
  * @param {number} [options.minFeatureCoverage=0.5] - Fracción de las features de cada agente que debes cubrir
  * @param {number} [options.unitCost] - Costo por unidad; añade `expectedProfit` al resultado
+ * @param {number[]} [options.wtpSamples] - Observed WTP responses (see runAbsSimulation)
+ * @param {boolean} [options.wtpSmoothing] - Smooth the observed WTP distribution
  * @param {number} [options.seed] - Semilla para resultados reproducibles
  * @returns {object} Resultado PMF instantáneo con análisis de targeting por persona
  */
@@ -285,6 +351,8 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     featuresOffered: options.featuresOffered,
     minFeatureCoverage: options.minFeatureCoverage,
     unitCost: options.unitCost,
+    wtpSamples: options.wtpSamples,
+    wtpSmoothing: options.wtpSmoothing,
     numAgents: 30, // Menos agentes para aún más rápido
     tolerance: tolerance,
     persona: persona,
@@ -359,4 +427,4 @@ function sweepPrices(options = {}) {
   return { points, best, plateau, runs };
 }
 
-module.exports = { runAbsSimulation, quickValidate, sweepPrices, UserAgent, createRng, shuffle };
+module.exports = { runAbsSimulation, quickValidate, sweepPrices, summarizeWtp, UserAgent, createRng, shuffle };
