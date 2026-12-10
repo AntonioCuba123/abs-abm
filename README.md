@@ -72,6 +72,73 @@ if (result.pmfScore >= 60) {
 }
 ```
 
+## 📸 Capturas de Pantalla / Screenshots
+
+Simulaciones ejecutadas con `node examples/quick-validation.js`:
+
+### 🔹 Escenario 1: Precio $29 (Low Price)
+
+```text
+=== Precio Bajo ($29) ===
+PMF Score: 30%
+Buy: 9 / 30 
+
+Price deviation abs: $23.12
+Features deviation abs: 3.9
+```
+
+**Interpretación:** Precio below WTP range - baja adopción esperada
+
+### 🔹 Escenario 2: Precio $49 (Mid Price)
+
+```text
+=== Precio Medio ($49) ===
+PMF Score: 56.67%
+Buy: 17 / 30 
+
+Price deviation abs: $13.07
+Features deviation abs: 3.9
+```
+
+**Interpretación:** PMF en curso - rango medio, optimización ayudaría
+
+### 🔹 Escenario 3: Precio $79 (High Price)
+
+```text
+=== Precio Alto ($79) ===
+PMF Score: 36.67%
+Buy: 11 / 30 
+
+Price deviation abs: $23.03
+Features deviation abs: 4.1
+```
+
+**Interpretación:** Precio above WTP range - baja adopción esperada
+
+## 📦 API / Referencia Rápida
+
+### `quickValidate(price, tolerance?)`
+
+| Parámetro | Tipo | Descripción | Default |
+|-----------|------|-------------|---------|
+| `price` | number | Precio a validar (en dólares) | - |
+| `tolerance` | number | Margen de error aceptable | 15 |
+
+### Retorna
+
+```javascript
+{
+  pmfScore: number,     // PMF Score en porcentaje (0-100)
+  qualityScore: number, // Quality Score (0-100)
+  targetingEfficiency: number, // Eficiencia de targeting (0-100)
+  avgPriceDeviation: number, // Desviación promedio precio (abs)
+  avgFeaturesDeviation: number, // Desviación promedio features (abs)
+  buyCount: number, // Número de agentes que comprarían
+  totalAgents: number, // Total de agentes simulados
+  agentDetails: [...] // Detalle de cada agente (para depuración)
+}
+```
+
 ## 📊 PMF Framework / Framework de PMF
 
 | Stage / Etapa | Metric / Métrica | Target / Objetivo |
