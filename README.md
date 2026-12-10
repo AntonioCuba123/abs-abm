@@ -259,6 +259,82 @@ WTP data: examples/wtp-survey.csv · column "wtp" · n=40 · median $7.50 · 10t
 - **`examples/wtp-survey.csv` is synthetic** (40 made-up answers); replace it with your data.
 - Note: what people *say* they would pay usually exceeds what they actually pay. Use it to compare prices with each other, not as a sales forecast.
 
+### Import a pricing survey: Gabor-Granger and Van Westendorp (`abs survey`, `--survey`)
+
+![Van Westendorp curves from 60 survey answers, with the acceptable price range and the optimal price point](docs/survey.gif)
+
+If you ran a pricing survey, you do not need to turn it into WTP answers by hand. Two classic formats are understood (header row required; `examples/gabor-granger.csv` and `examples/van-westendorp.csv` are synthetic samples):
+
+- **Gabor-Granger**: each person said yes or no at several prices. One row per person with one column per price (`id,20,30,40,...`, cells `1/0` or `yes/no`), or one row per answer (`respondent,price,answer`). Their WTP is the highest price they accepted.
+- **Van Westendorp**: each person gave four prices: too cheap, cheap, expensive, too expensive (columns found by name). People whose answers are not in that order are excluded and counted.
+
+**1. Read the survey on its own** (`abs survey <type> <file>`; `gg` and `vw` are accepted as short names):
+
+```bash
+node src/cli.js survey van-westendorp examples/van-westendorp.csv
+```
+
+```
+Van Westendorp survey · 60 respondents
+
+  Point of marginal cheapness (PMC):      $20.60   below this many see quality doubts
+  Optimal price point (OPP):              $33.00   fewest people reject the price
+  Indifference price point (IPP):         $33.25   as many call it cheap as expensive
+  Point of marginal expensiveness (PME):  $51.25   above this it is too expensive for most
+
+Range of acceptable prices: $20.60–$51.25
+This is where people object least, not what maximises profit: to see revenue and profit, simulate it:
+  abs sweep MIN MAX --wtp-file FILE --survey van-westendorp --cost N
+```
+
+```bash
+node src/cli.js survey gabor-granger examples/gabor-granger.csv --cost 10
+```
+
+```
+Gabor-Granger survey · 60 respondents · 7 price levels · cost $10.00
+
+   Price  Would buy   Revenue    Profit
+  $20.00    100.0%    $20.00    $10.00
+  $30.00     90.0%    $27.00    $18.00   ◀ max profit
+  $40.00     50.0%    $20.00    $15.00
+  $50.00     36.7%    $18.33    $14.67
+  $60.00     20.0%    $12.00    $10.00
+  $70.00      6.7%     $4.67     $4.00
+  $80.00      1.7%     $1.33     $1.17
+
+Best tested price by profit: $30.00. Only the tested prices are known; to try prices in between: abs sweep MIN MAX --wtp-file FILE --survey gabor-granger
+```
+
+**2. Simulate from it**: add `--survey TYPE` to `--wtp-file` and every command works with the survey as the market (price, `sweep`, `--runs`, `check`, `--fixed-cost`...). The simulator then also answers what the survey cannot: prices you did not ask about, profit with your cost, break-even.
+
+```bash
+node src/cli.js sweep 20 70 --step 10 --wtp-file examples/van-westendorp.csv --survey van-westendorp --cost 10
+```
+
+```
+Price sweep $20–$70 · 6 prices · 100 runs × 30 agents · observed WTP · cost $10.00
+WTP data: examples/van-westendorp.csv · Van Westendorp survey · n=60 · median $47.50 · 10th–90th percentile $35.00–$80.00
+
+   Price     PMF   Revenue    Profit  Bar: profit
+     $20  100.0%    $20.00    $10.00  ██████████              
+     $30   98.4%    $29.51    $19.67  ████████████████████    
+     $40   77.3%    $30.92    $23.19  ████████████████████████ ◀ max revenue, max profit
+     $50   48.3%    $24.13    $19.31  ████████████████████    
+     $60   37.6%    $22.56    $18.80  ███████████████████     
+     $70   21.5%    $15.05    $12.90  █████████████           
+
+Price that maximizes revenue:  $40  ($30.92 per potential customer)
+Price that maximizes profit:   $40  ($23.19 per potential customer)
+(…)
+```
+
+- For Gabor-Granger the simulated demand at each tested price **equals the share who said yes** (it is tested): the survey is reproduced exactly where you measured it, and interpolated in between.
+- For Van Westendorp a person's WTP is taken as the midpoint between their "expensive" and "too expensive" answers: below it they buy, above it they hesitate and then walk away. It is an assumption, not a measurement; the four classic points are reported as they are.
+- Van Westendorp tells you where people stop objecting, not which price earns the most: the simulated sweep adds cost and revenue, and the two usually do not coincide.
+- Both surveys measure what people *say*. After a real run, `abs check` tells you whether the answers matched what they did.
+- In code: `parseGaborGranger(text)` and `parseVanWestendorp(text)` (in `src/data.js`) return `values` (WTP answers for `wtpSamples`), `n`, `skipped`, `inconsistent` and the demand table or the price points. `--config` accepts `"survey"`.
+
 ### Realistic markets: lognormal and segments (`--distribution`, `--config`)
 
 ![Uniform, lognormal and segmented WTP distributions](docs/markets.gif)

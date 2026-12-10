@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, summarizeWtp } = require('./simulation');
-const { parseWtpCsv } = require('./data');
+const { parseWtpCsv, parseGaborGranger, parseVanWestendorp } = require('./data');
 
 const USAGE = `Usage:
   abs <price> [tolerance] [options]               Evaluate one price
@@ -19,6 +19,7 @@ Options:
   --smooth                           smooth the observed WTP distribution (helps with small samples)
   --distribution uniform|lognormal|segmented   shape of the WTP distribution (default: uniform)
   --wtp-grid "MIN,MAX;MIN,MAX;..."   (sweep) run the sweep under several WTP ranges and find the price that holds up
+  --survey gabor-granger|van-westendorp   (with --wtp-file) the file is a pricing survey, not a list of WTP answers
   --config FILE.json                 read options (and market segments) from a JSON file; flags override it
   --cost N                           unit cost: shows expected profit
   --fixed-cost N                     fixed launch/operating cost: adds break-even units
@@ -41,6 +42,8 @@ Examples:
   abs sweep 20 100 --cost 20 --format csv > sweep.csv
   abs 49 --distribution lognormal --wtp 20,100    # right-skewed WTP: --wtp is the 5th-95th percentile
   abs sweep 4 18 --cost 3 --wtp-grid "6,12;5,15;4,18"   # which price survives a wrong WTP assumption?
+  abs survey van-westendorp answers.csv         # classic price points from a Van Westendorp survey
+  abs sweep 20 80 --wtp-file gg.csv --survey gabor-granger --cost 5   # simulate from a Gabor-Granger survey
   abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file`;
 
 function fail(msg) {
@@ -63,7 +66,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--survey']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -94,7 +97,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', survey: 'survey' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k === 'wtpGrid') {
@@ -139,8 +142,12 @@ if (numAgents > MAX_AGENTS) fail(`--agents must be at most ${MAX_AGENTS}`);
 const marketSize = opts['market-size'] !== undefined ? num(opts['market-size'], '--market-size', { integer: true }) : undefined;
 const hasNet = marketSize !== undefined && (unitCost !== undefined || fixedCost !== undefined);
 // Observed WTP data (calibration)
+const SURVEY_TYPES = { 'gabor-granger': 'gabor-granger', gg: 'gabor-granger', 'van-westendorp': 'van-westendorp', vw: 'van-westendorp' };
+const surveyType = opts.survey === undefined ? undefined : SURVEY_TYPES[String(opts.survey).toLowerCase()];
+if (opts.survey !== undefined && !surveyType) fail('--survey must be gabor-granger or van-westendorp');
 let wtpSamples;
 let wtpInfo;
+let surveyResult;
 if (opts['wtp-file'] !== undefined) {
   if (wtpRange) fail('Use either --wtp (assumed range) or --wtp-file (observed data), not both');
   let text;
@@ -150,21 +157,31 @@ if (opts['wtp-file'] !== undefined) {
     fail(`Cannot read ${opts['wtp-file']}: ${e.message}`);
   }
   try {
-    const parsed = parseWtpCsv(text, { column: opts['wtp-col'] });
-    wtpSamples = parsed.values;
-    wtpInfo = { ...summarizeWtp(wtpSamples), skipped: parsed.skipped, column: parsed.column };
+    if (surveyType) {
+      if (opts['wtp-col'] !== undefined) fail('--wtp-col does not apply to --survey: the columns are the survey questions');
+      surveyResult = surveyType === 'gabor-granger' ? parseGaborGranger(text) : parseVanWestendorp(text);
+      wtpSamples = surveyResult.values;
+      wtpInfo = { ...summarizeWtp(wtpSamples), skipped: surveyResult.skipped, inconsistent: surveyResult.inconsistent, survey: surveyType };
+      if (surveyType === 'van-westendorp') wtpInfo.priceRange = surveyResult.range;
+    } else {
+      const parsed = parseWtpCsv(text, { column: opts['wtp-col'] });
+      wtpSamples = parsed.values;
+      wtpInfo = { ...summarizeWtp(wtpSamples), skipped: parsed.skipped, column: parsed.column };
+    }
   } catch (e) {
     fail(`${opts['wtp-file']}: ${e.message}`);
   }
-} else if (opts['wtp-col'] !== undefined || opts.smooth) {
-  fail('--wtp-col and --smooth require --wtp-file');
+} else if (opts['wtp-col'] !== undefined || opts.smooth || opts.survey !== undefined) {
+  fail('--wtp-col, --smooth and --survey require --wtp-file');
 }
 const wtpSmoothing = Boolean(opts.smooth);
 
 function printWtpInfo() {
   if (!wtpInfo) return;
-  note(`WTP data: ${opts['wtp-file']} · column "${wtpInfo.column}" · n=${wtpInfo.n} · median ${money(wtpInfo.median)} · 10th–90th percentile ${money(wtpInfo.p10)}–${money(wtpInfo.p90)}` + (wtpSmoothing ? ' · smoothed' : ''));
-  if (wtpInfo.skipped) note(`ℹ ${wtpInfo.skipped} row(s) skipped (not a positive number).`);
+  const what = wtpInfo.survey ? `${wtpInfo.survey === 'gabor-granger' ? 'Gabor-Granger' : 'Van Westendorp'} survey` : `column "${wtpInfo.column}"`;
+  note(`WTP data: ${opts['wtp-file']} · ${what} · n=${wtpInfo.n} · median ${money(wtpInfo.median)} · 10th–90th percentile ${money(wtpInfo.p10)}–${money(wtpInfo.p90)}` + (wtpSmoothing ? ' · smoothed' : ''));
+  if (wtpInfo.skipped) note(`ℹ ${wtpInfo.skipped} row(s) skipped (${wtpInfo.survey ? 'incomplete or unreadable answers' : 'not a positive number'}).`);
+  if (wtpInfo.inconsistent) note(`ℹ ${wtpInfo.inconsistent} respondent(s) ${wtpInfo.survey === 'van-westendorp' ? 'excluded: answers not in order (too cheap <= cheap <= expensive <= too expensive)' : 'answered no to a price and yes to a higher one (counted at their highest yes)'}.`);
   if (wtpInfo.n < 20) note(`⚠ Only ${wtpInfo.n} responses: the demand curve will be coarse. Collect more data or try --smooth.`);
 }
 
@@ -252,9 +269,82 @@ function printSensitivity(sens, { minPrice, maxPrice, runs }) {
   notes.forEach(n => console.log(n));
 }
 
+// ---- Survey output (survey) -----------------------------------------------------------
+function printSurvey(type, res) {
+  const notes = [];
+  if (res.skipped) notes.push(`ℹ ${res.skipped} row(s) skipped (incomplete or unreadable answers).`);
+  if (res.inconsistent) notes.push(type === 'van-westendorp'
+    ? `ℹ ${res.inconsistent} respondent(s) excluded: answers not in order (too cheap <= cheap <= expensive <= too expensive).`
+    : `ℹ ${res.inconsistent} respondent(s) answered no to a price and yes to a higher one (counted at their highest yes).`);
+  if (res.n < 30) notes.push(`⚠ Only ${res.n} respondents: treat the result as a hint (a survey of 100+ is much steadier).`);
+  const P = v => (v === null ? 'not found' : money(v));
+
+  if (type === 'van-westendorp') {
+    const pts = res.points;
+    if (format === 'json') { const { values, ...rest } = res; console.log(JSON.stringify({ ...rest, notes }, null, 2)); notes.forEach(n => console.error(n)); return; }
+    if (format === 'csv') {
+      console.log('respondents,pmc,opp,ipp,pme');
+      console.log([res.n, pts.pmc, pts.opp, pts.ipp, pts.pme].map(csvCell).join(','));
+      notes.forEach(n => console.error(n));
+      return;
+    }
+    console.log(`Van Westendorp survey · ${res.n} respondents`);
+    console.log('');
+    console.log(`  Point of marginal cheapness (PMC):      ${P(pts.pmc)}   below this many see quality doubts`);
+    console.log(`  Optimal price point (OPP):              ${P(pts.opp)}   fewest people reject the price`);
+    console.log(`  Indifference price point (IPP):         ${P(pts.ipp)}   as many call it cheap as expensive`);
+    console.log(`  Point of marginal expensiveness (PME):  ${P(pts.pme)}   above this it is too expensive for most`);
+    console.log('');
+    console.log(res.range.min !== null && res.range.max !== null
+      ? `Range of acceptable prices: ${money(res.range.min)}–${money(res.range.max)}`
+      : 'Range of acceptable prices: not found (the curves do not cross: check the answers)');
+    console.log('This is where people object least, not what maximises profit: to see revenue and profit, simulate it:');
+    console.log('  abs sweep MIN MAX --wtp-file FILE --survey van-westendorp --cost N');
+    notes.forEach(n => console.log(n));
+    return;
+  }
+
+  const hasCost = unitCost !== undefined;
+  const rows = res.demand.map(d => ({ price: d.price, share: d.share, revenue: d.price * d.share, profit: hasCost ? (d.price - unitCost) * d.share : undefined }));
+  const key = hasCost ? 'profit' : 'revenue';
+  const best = rows.reduce((b, r) => (r[key] > b[key] ? r : b), rows[0]);
+  if (format === 'json') { const { values, ...rest } = res; console.log(JSON.stringify({ ...rest, rows, best: { price: best.price, metric: key }, notes }, null, 2)); notes.forEach(n => console.error(n)); return; }
+  if (format === 'csv') {
+    console.log(['price', 'would_buy', 'revenue'].concat(hasCost ? ['profit'] : [], ['best']).join(','));
+    for (const r of rows) console.log([r.price, r.share, r.revenue].concat(hasCost ? [r.profit] : [], [r.price === best.price]).map(csvCell).join(','));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  console.log(`Gabor-Granger survey · ${res.n} respondents · ${res.levels.length} price levels` + (hasCost ? ` · cost ${money(unitCost)}` : ''));
+  console.log('');
+  console.log('   Price  Would buy   Revenue' + (hasCost ? '    Profit' : ''));
+  for (const r of rows) {
+    console.log(`  ${money(r.price).padStart(6)}  ${pct(r.share * 100).padStart(8)}  ${money(r.revenue).padStart(8)}` + (hasCost ? money(r.profit).padStart(10) : '') + (r.price === best.price ? `   ◀ max ${key}` : ''));
+  }
+  console.log('');
+  console.log(`Best tested price by ${key}: ${money(best.price)}. Only the tested prices are known; to try prices in between: abs sweep MIN MAX --wtp-file FILE --survey gabor-granger`);
+  notes.forEach(n => console.log(n));
+}
+
 // Everything runs inside main() and returns normally (no process.exit) so stdout is flushed
 // even when piped; process.exit() could truncate large json/csv output.
 function main() {
+  // ---- Subcommand: survey (read a pricing survey on its own) ------------------------------
+  if (positional[0] === 'survey') {
+    if (positional.length !== 3) fail('survey needs a type and a file (e.g. abs survey van-westendorp answers.csv)');
+    const type = SURVEY_TYPES[positional[1].toLowerCase()];
+    if (!type) fail('survey type must be gabor-granger or van-westendorp');
+    let res;
+    try {
+      const text = fs.readFileSync(positional[2], 'utf8');
+      res = type === 'gabor-granger' ? parseGaborGranger(text) : parseVanWestendorp(text);
+    } catch (e) {
+      fail(`${positional[2]}: ${e.message}`);
+    }
+    printSurvey(type, res);
+    return;
+  }
+
   if (positional[0] === 'sweep') {
     if (positional.length !== 3) fail('sweep needs <min> and <max>');
     const minPrice = num(positional[1], '<min>');
