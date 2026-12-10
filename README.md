@@ -375,6 +375,16 @@ Expected profit per potential customer: $17.84 mean (P10 $14.50 · P50 $17.89 ·
 (Base seed 1: the result is reproducible)
 ```
 
+**More agents, steadier results.** `--agents N` sets how many agents each cohort has (default 30). Same price, 200 cohorts, seed 1:
+
+| `--agents` | PMF mean | P10 – P90 | Band width |
+|---|---|---|---|
+| 30 | 61.5% | 50.0% – 73.3% | 23.3 pts |
+| 100 | 61.9% | 56.0% – 68.0% | 12.0 pts |
+| 1000 | 62.0% | 59.7% – 64.0% | 4.3 pts |
+
+The mean barely moves; the noise shrinks roughly with the square root of the agent count. It only reduces sampling noise: it does not make your WTP assumption any more certain. Accepted range: 1 to 1,000,000 (code: `numAgents`).
+
 - **What the band means:** how much the outcome varies *between simulated cohorts* of agents (sampling noise). It does **not** include uncertainty in your assumptions (the WTP range): for that, repeat with different `--wtp` values, as in the cafe example.
 - In `abs sweep` the table shows the band at the optimal price, and `--format json|csv` include P10/P50/P90 for every price.
 - In code: `runMonteCarlo({ price, runs, seed, unitCost, ... })` returns `{ pmfScore, expectedRevenue, expectedProfit }`, each with `{ mean, p10, p50, p90 }`; every `sweepPrices` point has a `range` with the same bands.

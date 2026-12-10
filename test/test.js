@@ -386,6 +386,24 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.strictEqual(one.expectedBuyers.p50, one.expectedBuyers.mean);
 }
 
+// ---- --agents: cohort size ----
+{
+  assert.strictEqual(quickValidate(49, 15, {}, { seed: 1 }).totalAgents, 30, 'default stays 30 agents');
+  assert.strictEqual(quickValidate(49, 15, {}, { seed: 1, numAgents: 500 }).totalAgents, 500);
+  assert.throws(() => quickValidate(49, 15, {}, { numAgents: 0 }), RangeError);
+  const spreadAt = n => { const r = runMonteCarlo({ price: 49, runs: 200, seed: 1, numAgents: n }).pmfScore; return r.p90 - r.p10; };
+  assert.ok(spreadAt(1000) < spreadAt(100) && spreadAt(100) < spreadAt(30), 'more agents, narrower P10-P90 band');
+  assert.ok(cli('49', '--agents', '200', '--seed', '1').includes('of 200 agents'));
+  assert.ok(cli('49', '--agents', '100', '--runs', '5', '--seed', '1').includes('Runs: 5 × 100 agents'));
+  assert.ok(cli('sweep', '30', '50', '--step', '10', '--runs', '5', '--agents', '150').includes('5 runs × 150 agents'));
+  assert.ok(JSON.parse(cli('49', '--agents', '40', '--seed', '1', '--format', 'json')).totalAgents === 40);
+  for (const bad of ['0', '-3', '2.5', 'abc', '2000000']) {
+    let err = null;
+    try { cli('49', '--agents', bad); } catch (e) { err = String(e.stderr); }
+    assert.ok(err && err.includes('--agents must be'), `--agents ${bad} must be rejected`);
+  }
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;
