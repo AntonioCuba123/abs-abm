@@ -34,6 +34,7 @@ node src/cli.js 49                                   # precio
 node src/cli.js 49 20                                # precio y tolerancia
 node src/cli.js 49 --features "Feature A,Feature B"  # tus features
 node src/cli.js 150 --wtp 100,300                    # tu cliente paga entre $100 y $300
+node src/cli.js 49 --cost 20                         # con tu costo unitario: ganancia esperada
 node src/cli.js 49 --seed 42                         # resultado reproducible
 ```
 
@@ -46,8 +47,11 @@ Precio: $49
 PMF Score: 63.33%
 Buy: 19 de 30 agentes (maybe: 10, no-buy: 1)
 Quality Score: 77.83%
+Ingreso esperado por cliente potencial: $31.03
 (Semilla 8: el resultado es reproducible)
 ```
+
+Con `--cost 20` añade la ganancia: `Ganancia esperada por cliente potencial: $18.37 (margen unitario $29.00)`.
 
 Con la misma semilla el resultado es siempre el mismo (p. ej. `--seed 42` → `PMF Score: 46.67%`, `Buy: 14 de 30`).
 
@@ -66,6 +70,9 @@ quickValidate(49, 15, {}, { featuresOffered: ['Feature A', 'Feature B'], seed: 4
 // Con el rango de WTP de tu cliente (por defecto $30–$80)
 quickValidate(150, 15, { wtpRange: [100, 300] });
 
+// Con tu costo unitario: añade expectedProfit (ganancia por cliente potencial)
+quickValidate(49, 15, {}, { unitCost: 20, seed: 8 }).expectedProfit; // 18.37
+
 // Control total: tamaño de muestra y cliente ideal (ICP)
 runAbsSimulation({
   price: 49,
@@ -81,7 +88,7 @@ runAbsSimulation({
 });
 ```
 
-> **Features:** si no indicas `featuresOffered`, solo se evalúa el precio. Si las indicas, cuentan: un agente solo compra si, además de poder pagar, tu producto **cubre al menos el 50%** de las features que necesita (`minFeatureCoverage`, entre 0 y 1). Los agentes necesitan features llamadas `Feature A` … `Feature E` (o las de `persona.featuresNeeded`), así que usa esos nombres para que coincidan. `featuresOffered: []` significa que no ofreces ninguna (PMF 0).
+> **Features:** si no indicas `featuresOffered`, solo se evalúa el precio. Si las indicas, cuentan: un agente solo compra si, además de poder pagar, tu producto **cubre al menos el 50%** de las features que necesita (`minFeatureCoverage`, entre 0 y 1). Los agentes necesitan features llamadas `Feature A` … `Feature E` (o las de `persona.featuresNeeded`), así que usa esos nombres para que coincidan. `featuresOffered: []` significa que no ofreces ninguna: con la cobertura mínima por defecto (0.5) el PMF es 0 (con `minFeatureCoverage: 0` las features se ignoran y vuelve a depender solo del precio).
 
 ### Resultados reproducibles
 
@@ -134,6 +141,21 @@ Con los valores por defecto (`quickValidate`, WTP $30–$80, tolerancia 15), el 
 
 Con estos valores por defecto el ingreso esperado por agente es máximo (y casi plano) entre **$38 y $44** (≈ $32), aunque a $30 todos compran. Es un efecto del modelo (WTP uniforme de $30 a $80), no una predicción de mercado.
 
+### Ingreso, ganancia y precio óptimo
+
+El resultado incluye `expectedRevenue = precio × compradores / agentes` (por cliente potencial, compren o no). Si indicas tu costo unitario (`unitCost` / `--cost`), añade `expectedProfit = (precio − costo) × compradores / agentes`.
+
+Maximizar el ingreso y maximizar la ganancia dan **precios distintos**: cuanto mayor es el costo, más conviene subir el precio, porque cada venta que pierdes te quita más margen del que ahorras. Con los valores por defecto (WTP $30–$80), el precio que más ganancia da, medido sobre 200 corridas, es:
+
+| Costo unitario | Precio óptimo | Rango con ≥98% de la ganancia máxima | Ganancia por cliente potencial |
+|---|---|---|---|
+| $0 | ~$40 | $34–$44 | ~$32 |
+| $10 | ~$44 | $40–$49 | ~$24 |
+| $20 | ~$51 | $47–$54 | ~$18 |
+| $30 | ~$54 | $53–$56 | ~$12.5 |
+
+Con un costo de $20, vender a $15 pierde $5 por venta aunque compre el 100%: el CLI lo avisa. Estos óptimos dependen del rango de WTP que supongas (para este rango uniforme equivalen a ≈ `(WTP máximo + costo) / 2`), así que úsalos para comparar escenarios, no como un precio garantizado.
+
 ### Efecto de las features
 
 PMF promedio a **$49** (WTP $30–$80, 300 corridas) según las features que ofreces, con cobertura mínima del 50%:
@@ -171,7 +193,7 @@ node test-heterogeneous.js          # tipos de usuario heterogéneos (script ind
 npm test
 ```
 
-Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) que el rango de WTP se respete y se valide, que `no-buy` crezca con el precio, que el `qualityScore` quede siempre entre 0 y 100 y que el mezclado de features sea uniforme.
+Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) que el rango de WTP se respete y se valide, que `no-buy` crezca con el precio, que el `qualityScore` quede siempre entre 0 y 100 que el mezclado de features sea uniforme, que ingreso y ganancia esperados cuadren, que el precio óptimo suba con el costo y que las entradas inválidas (`price`, `numAgents`, `tolerance`, `unitCost`) se rechacen.
 
 ## Licencia y conducta
 

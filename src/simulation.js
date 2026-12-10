@@ -85,6 +85,15 @@ function createRng(seed) {
   };
 }
 
+/** Devuelve `value` si es un número finito > 0 (y entero si `integer`); `fallback` si es undefined; si no, lanza RangeError. */
+function positiveNumber(value, name, fallback, integer = false) {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value) || value <= 0 || (integer && !Number.isInteger(value))) {
+    throw new RangeError(`${name} inválido: ${value}. Debe ser un número ${integer ? 'entero ' : ''}mayor que 0`);
+  }
+  return value;
+}
+
 const FEATURE_POOL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
 const DEFAULT_WTP_RANGE = [30, 80];
 
@@ -105,11 +114,12 @@ function shuffle(list, rng) {
  * Ejecuta la simulación ABM `abs` con configuración de ICP (Ideal Customer Profile)
  * @param {object} [config={}] - Configuración de la simulación (opcional)
  * @param {object} [config.persona={}] - Perfil de cliente ideal (buyer persona)
- * @param {number} [config.price] - Precio a validar (en dólares)
+ * @param {number} [config.price=49] - Precio a validar (en dólares, > 0)
  * @param {string[]} [config.featuresOffered] - Features que ofrece la startup. Si se omite, las features no se evalúan (solo precio); si se da, `[]` significa que no ofreces ninguna
  * @param {number} [config.minFeatureCoverage=0.5] - Fracción (0-1) de las features que necesita un agente que debes cubrir para que compre
- * @param {number} [config.numAgents=50] - Número de agentes a simular
+ * @param {number} [config.numAgents=50] - Número de agentes a simular (entero >= 1)
  * @param {number} [config.tolerance=15] - Margen de error aceptable
+ * @param {number} [config.unitCost] - Costo por unidad vendida (>= 0). Si se da, el resultado incluye `expectedProfit`
  * @param {number} [config.seed] - Semilla opcional: con la misma semilla el resultado es idéntico entre corridas
  * @param {number[]} [config.wtpRange] - Rango de WTP [min, max]; tiene prioridad sobre persona.wtpRange
  * @param {number[]} [config.persona.wtpRange=[30, 80]] - Rango de WTP (Willingness to Pay) de tu ICP
@@ -122,11 +132,15 @@ function runAbsSimulation(config = {}) {
   const rng = config.seed !== undefined ? createRng(config.seed) : Math.random;
 
   // Quick mode defaults - valores por defecto para validación instantánea
-  const price = config.price || 49;                                           // Precio típico SaaS
+  const price = positiveNumber(config.price, 'price', 49);                    // Precio típico SaaS
   const featuresOffered = config.featuresOffered; // undefined => features no evaluadas (solo precio)
   const minFeatureCoverage = config.minFeatureCoverage ?? 0.5;
-  const numAgents = config.numAgents || 50;                                   // 50 agentes = validación rápida
-  const tolerance = config.tolerance || 15;                                   // Tolerancia moderada
+  const numAgents = positiveNumber(config.numAgents, 'numAgents', 50, true);  // 50 agentes = validación rápida
+  const tolerance = positiveNumber(config.tolerance, 'tolerance', 15);        // Tolerancia moderada
+  const unitCost = config.unitCost;
+  if (unitCost !== undefined && (!Number.isFinite(unitCost) || unitCost < 0)) {
+    throw new RangeError(`unitCost inválido: ${unitCost}. Debe ser un número >= 0`);
+  }
   // Prioridad: config.wtpRange > persona.wtpRange (ICP) > rango SaaS B2C por defecto
   const wtpRange = config.wtpRange || config.persona?.wtpRange || DEFAULT_WTP_RANGE;
 
@@ -221,6 +235,10 @@ function runAbsSimulation(config = {}) {
   
   // Eficiencia: qué tan well targeting estamos (solo buyers vs. total)
   const targetingEfficiency = buyCount / numAgents;
+
+  // Economía por cliente potencial (promedio sobre todos los agentes, compren o no)
+  const expectedRevenue = price * buyCount / numAgents;
+  const expectedProfit = unitCost === undefined ? undefined : (price - unitCost) * buyCount / numAgents;
   
   return {
     pmfScore: Math.round(pmfScore * 100) / 100, // Redondear a 2 decimals
@@ -228,6 +246,8 @@ function runAbsSimulation(config = {}) {
     targetingEfficiency: Math.round(targetingEfficiency * 100) / 100,
     avgPriceDeviation: Math.round(avgPriceDeviation * 100) / 100,
     avgFeaturesDeviation: Math.round(avgFeaturesDeviation * 100) / 100,
+    expectedRevenue: Math.round(expectedRevenue * 100) / 100,
+    ...(expectedProfit !== undefined && { expectedProfit: Math.round(expectedProfit * 100) / 100 }),
     buyCount,
     maybeCount,
     noBuyCount,
@@ -255,6 +275,7 @@ function runAbsSimulation(config = {}) {
  * @param {object} [options] - Opciones extra
  * @param {string[]} [options.featuresOffered] - Features que ofreces (`Feature A` … `Feature E`). Si se omite, solo se evalúa el precio
  * @param {number} [options.minFeatureCoverage=0.5] - Fracción de las features de cada agente que debes cubrir
+ * @param {number} [options.unitCost] - Costo por unidad; añade `expectedProfit` al resultado
  * @param {number} [options.seed] - Semilla para resultados reproducibles
  * @returns {object} Resultado PMF instantáneo con análisis de targeting por persona
  */
@@ -263,6 +284,7 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     price: price,
     featuresOffered: options.featuresOffered,
     minFeatureCoverage: options.minFeatureCoverage,
+    unitCost: options.unitCost,
     numAgents: 30, // Menos agentes para aún más rápido
     tolerance: tolerance,
     persona: persona,
