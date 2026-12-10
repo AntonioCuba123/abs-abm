@@ -1,51 +1,57 @@
 # Changelog
 
+## 2.4.0
+
+### Changed
+- **Everything is now in English**: CLI output and help, error messages (`RangeError`/`TypeError`), code comments, tests, examples, README, CHANGELOG and demo script. The CLI output text changed (e.g. `Precio` → `Price`, `Ganancia` → `Profit`), so scripts that parse it must be updated. Results and numbers are unchanged.
+- The demo video and GIF still show the earlier Spanish-language CLI output; they will be regenerated separately.
+
 ## 2.3.0
 
-### Nuevo
-- **Calibración con datos reales**: `--wtp-file FILE.csv` (+ `--wtp-col`, `--smooth`) y la opción `wtpSamples` / `wtpSmoothing` de la API. Los agentes remuestrean respuestas reales de "¿cuál es lo máximo que pagarías?" en lugar de usar un rango uniforme supuesto. Funciona en el modo de precio único y en `abs sweep`.
-- `parseWtpCsv()` (`src/data.js`): una columna o varias (coma, `;` o tabulador), encabezado opcional, símbolos de moneda, BOM, comentarios `#`; las filas no numéricas se cuentan y se avisan.
-- `summarizeWtp()` exportada. Avisos con menos de 20 respuestas; error con menos de 5.
-- `examples/wtp-survey.csv`: datos **sintéticos** de ejemplo.
+### New
+- **Calibration with real data**: `--wtp-file FILE.csv` (+ `--wtp-col`, `--smooth`) and the `wtpSamples` / `wtpSmoothing` API options. Agents resample real answers to "what is the most you would pay?" instead of using an assumed uniform range. Works in single-price mode and in `abs sweep`.
+- `parseWtpCsv()` (`src/data.js`): one or several columns (comma, `;` or tab), optional header, currency symbols, BOM, `#` comments, quote-aware fields; non-numeric rows are counted and reported.
+- `summarizeWtp()` exported. Warning with fewer than 20 answers; error with fewer than 5.
+- `examples/wtp-survey.csv`: **synthetic** example data.
 
 ## 2.2.0
 
-### Nuevo
-- **`abs sweep <min> <max>`** (CLI) y **`sweepPrices()`** (API): barrido de precios con promedio de varias corridas por precio (mismas semillas en todos los precios), curva de PMF/ingreso/ganancia, precio óptimo por ingreso y por ganancia, y zona casi óptima (≥98% del máximo).
-- Opciones del barrido: `--step`, `--runs`, además de `--wtp`, `--features`, `--cost` y `--seed`.
-- Avisos cuando el óptimo cae en un extremo del rango o ningún precio deja ganancia.
-- El CLI ahora tiene `--help` con subcomandos y opciones.
-- Los precios del barrido conservan la precisión de las entradas (soporta precios y pasos sub-centavo) y el aviso de extremo se evalúa sobre el último precio realmente evaluado.
+### New
+- **`abs sweep <min> <max>`** (CLI) and **`sweepPrices()`** (API): price sweep averaging several runs per price (same seeds at every price), PMF/revenue/profit curve, optimal price by revenue and by profit, and near-optimal zone (≥98% of the maximum).
+- Sweep options: `--step`, `--runs`, in addition to `--wtp`, `--features`, `--cost` and `--seed`.
+- Warnings when the optimum is at an end of the range or no price yields a profit.
+- The CLI now has `--help` with subcommands and options.
+- Sweep prices keep the precision of the inputs (supports sub-cent prices and steps) and the end-of-range warning is evaluated on the last price actually evaluated.
 
 ## 2.1.0
 
-### Nuevo
-- **Economía**: el resultado incluye `expectedRevenue` (por cliente potencial). Con `unitCost` (API) o `--cost` (CLI) añade `expectedProfit`, y el CLI avisa si el precio es menor que el costo.
-- Documentado cómo el precio óptimo sube con el costo (tabla en el README).
+### New
+- **Economics**: the result includes `expectedRevenue` (per potential customer). With `unitCost` (API) or `--cost` (CLI) it adds `expectedProfit`, and the CLI warns if the price is below the cost.
+- Documented how the optimal price rises with cost (table in the README).
 
-### Cambios
-- **Validación de entradas**: `price`, `numAgents` y `tolerance` deben ser números > 0 (`numAgents` entero) y `unitCost` >= 0; si no, `RangeError`. Antes, valores como `numAgents: 0` o `price: 0` se sustituían en silencio por el valor por defecto.
-- Documentación de `featuresOffered: []` aclarada (PMF 0 solo con cobertura mínima > 0).
+### Changes
+- **Input validation**: `price`, `numAgents` and `tolerance` must be numbers > 0 (`numAgents` an integer) and `unitCost` >= 0; otherwise `RangeError`. Previously, values such as `numAgents: 0` or `price: 0` were silently replaced by the default.
+- Clarified documentation of `featuresOffered: []` (PMF 0 only with minimum coverage > 0).
 
 ## 2.0.0
 
-Cambios que **modifican los resultados** respecto a 1.x.
+Changes that **alter the results** compared with 1.x.
 
-### Modelo
-- **Regla de precio**: un agente compra si `precio ≤ WTP`. Antes se usaba `|WTP − precio| ≤ tolerancia`, que penalizaba precios *bajos* (a $30 con clientes de WTP $80–$100 no compraba nadie y el PMF a $5 era 0%).
-- **Features**: ahora afectan al PMF. Compra solo quien además tiene cubierta al menos `minFeatureCoverage` (0.5 por defecto) de las features que necesita. Si no declaras `featuresOffered`, solo se evalúa el precio.
-- **`no-buy` real**: `maybe` = sobreprecio ≤ 2× tolerancia y cobertura ≥ la mitad de la exigida; el resto es `no-buy`. El PMF no cambia por esto.
-- **`qualityScore` acotado** a 0–100 (desviación de precio relativa y cobertura de features).
-- **Mezclado uniforme** (Fisher-Yates) de features; antes `sort(() => 0.5 - rng())` favorecía a las primeras.
-- `quickValidate` ya no usa por defecto `Core Feature` / `Basic Analytics` (no existían en el catálogo de los agentes).
-- `persona.wtpRange` ahora se respeta (antes se ignoraba). `wtpRange` inválido lanza `RangeError`.
+### Model
+- **Price rule**: an agent buys if `price ≤ WTP`. Before, `|WTP − price| ≤ tolerance` was used, which penalized *low* prices (at $30 with customers of WTP $80–$100 nobody bought and the PMF at $5 was 0%).
+- **Features**: they now affect the PMF. Only those who also have at least `minFeatureCoverage` (0.5 by default) of the features they need covered will buy. If you don't declare `featuresOffered`, only price is evaluated.
+- **Real `no-buy`**: `maybe` = overpay ≤ 2× tolerance and coverage ≥ half of the required one; the rest is `no-buy`. The PMF does not change because of this.
+- **`qualityScore` bounded** to 0–100 (relative price deviation and feature coverage).
+- **Uniform shuffle** (Fisher-Yates) of features; before, `sort(() => 0.5 - rng())` favored the first ones.
+- `quickValidate` no longer defaults to `Core Feature` / `Basic Analytics` (they did not exist in the agents' catalog).
+- `persona.wtpRange` is now respected (it was ignored). An invalid `wtpRange` throws `RangeError`.
 
-### Nuevo
-- `seed` para resultados reproducibles (`runAbsSimulation`, `quickValidate`, `--seed`).
-- `featuresOffered` y `seed` como 4.º argumento de `quickValidate`.
-- CLI (`src/cli.js`, `bin: abs`) con `--features`, `--wtp` y `--seed`.
-- `minFeatureCoverage`; `featuresCoverage` por agente en `agentDetails`.
-- Tests que promedian muchas corridas, CI en GitHub Actions (Node 18/20/22), demo en GIF y video.
+### New
+- `seed` for reproducible results (`runAbsSimulation`, `quickValidate`, `--seed`).
+- `featuresOffered` and `seed` as the 4th argument of `quickValidate`.
+- CLI (`src/cli.js`, `bin: abs`) with `--features`, `--wtp` and `--seed`.
+- `minFeatureCoverage`; per-agent `featuresCoverage` in `agentDetails`.
+- Tests that average many runs, CI on GitHub Actions (Node 18/20/22), GIF and video demo.
 
 ## 1.0.0
-Versión inicial.
+Initial version.

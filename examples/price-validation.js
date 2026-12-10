@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /** 
- * Ejemplo rápido: Validación de precio usando simulación ABM `abs`
+ * Quick example: price validation using the ABM simulation `abs`
  * 
  * Ejecutar: node examples/price-validation.js
  */
 
 const { runAbsSimulation } = require('../src/simulation');
 
-// Ejemplo: Precio $75, con 3 features básicas
+// Example: price $75, with 3 basic features
 const result = runAbsSimulation({
   price: 75,
   featuresOffered: ['Feature A', 'Feature B', 'Feature C'],
@@ -16,26 +16,26 @@ const result = runAbsSimulation({
   tolerance: 20
 });
 
-console.log('=== Resultado Simulación ABM `abs` ===\n');
+console.log('=== ABM Simulation Result `abs` ===\n');
 console.log(`📊 PMF Score: ${result.pmfScore}%`);
 console.log(`🎯 Quality Score: ${result.qualityScore}%`);
 console.log(`📈 Targeting Efficiency: ${result.targetingEfficiency}%`);
-console.log(`\n💰 Desviación promedio precio (abs): $${result.avgPriceDeviation}`);
-console.log(`📋 Desviación promedio features (abs): ${result.avgFeaturesDeviation}`);
-console.log(`\n📊 Decisiones de ${result.totalAgents} agentes:`);
+console.log(`\n💰 Average price deviation (abs): $${result.avgPriceDeviation}`);
+console.log(`📋 Average features deviation (abs): ${result.avgFeaturesDeviation}`);
+console.log(`\n📊 Decisions of ${result.totalAgents} agents:`);
 console.log(`   ✅ Buy: ${result.buyCount} (${(result.buyCount / result.totalAgents * 100).toFixed(1)}%)`);
 console.log(`   ⚠️ Maybe: ${result.maybeCount} (${(result.maybeCount / result.totalAgents * 100).toFixed(1)}%)`);
 console.log(`   ❌ No-buy: ${result.noBuyCount} (${(result.noBuyCount / result.totalAgents * 100).toFixed(1)}%)`);
 
-// Interpretación PMF
-console.log('\n📝 Interpretación:');
+// PMF interpretation
+console.log('\n📝 Interpretation:');
 if (result.pmfScore >= 60) {
-  console.log('   ✅ ¡Buen ajuste de producto-mercado! PMF confirmado.');
-  console.log('   🚀 Recomendación: Estrategia de crecimiento y escalamiento.');
+  console.log('   ✅ Good product-market fit! PMF confirmed.');
+  console.log('   🚀 Recommendation: growth and scaling strategy.');
 } else if (result.pmfScore >= 40) {
-  console.log('   ⚠️ PMF en curso. Ajustar precio o features antes de escalar.');
-  console.log('   📝 Recomendación: Validar qué abs está más alto y mejorar ese aspecto.');
+  console.log('   ⚠️ PMF in progress. Adjust price or features before scaling.');
+  console.log('   📝 Recommendation: check which abs is highest and improve that aspect.');
 } else {
-  console.log('   ❌ Sin PMF confirmado. Considerar pivot o redefinir problema/solución.');
-  console.log('   💡 Recomendación: Más entrevistas con usuarios tipo, validar problema.');
+  console.log('   ❌ No confirmed PMF. Consider a pivot or redefining the problem/solution.');
+  console.log('   💡 Recommendation: more interviews with typical users, validate the problem.');
 }

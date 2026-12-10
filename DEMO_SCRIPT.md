@@ -1,16 +1,16 @@
-# Demo Video Script: abs ABM para Validación de Startup (1 minuto)
+# Demo Video Script: abs ABM for Startup Validation (1 minute)
 
-## Scene 1: Introducción (0:00-0:05)
-**Visual:** Titulo en pantalla: "abs: Validando Startups con ABM"
-**Audio:** "Hoy voy a validar una idea de startup en menos de un minuto usando simulación basada en agentes..."
+## Scene 1: Introduction (0:00-0:05)
+**Visual:** On-screen title: "abs: Validating Startups with ABM"
+**Audio:** "Today I'm going to validate a startup idea in under a minute using agent-based simulation..."
 
-## Scene 2: Ejecución rápida (0:05-0:20)
-**Visual:** Terminal mostrando comando Node.js
+## Scene 2: Quick run (0:05-0:20)
+**Visual:** Terminal showing a Node.js command
 **Code:**
 ```bash
 git clone https://github.com/AntonioCuba123/abs-abm && cd abs-abm
 ```
-**Audio:** "Primero clono el repositorio..."
+**Audio:** "First I clone the repository..."
 
 **Code:**
 ```javascript
@@ -18,36 +18,36 @@ const { quickValidate } = require('./src/simulation');
 const result = quickValidate(49);
 console.log('PMF Score:', result.pmfScore + '%');
 ```
-**Audio:** "Ejecuto validación rápida con precio $49..."
+**Audio:** "I run a quick validation at a $49 price..."
 
-## Scene 3: Resultados (0:20-0:35)
-**Visual:** Pantalla con los resultados formateados
+## Scene 3: Results (0:20-0:35)
+**Visual:** Screen with the formatted results
 **Output:**
 ```
 PMF Score: 56.67%
-Buy: 17 de 30
+Buy: 17 of 30
 Price deviation abs: $13.07
 Features deviation abs: 3.9
 ```
-*(Salida de ejemplo: el resultado es aleatorio y varía en cada corrida.)*
-**Audio:** "Obtengo mi PMF Score de 56.67%... con 17 de 30 agentes interesados..."
+*(Sample output: the result is random and varies on every run.)*
+**Audio:** "I get my PMF Score of 56.67%... with 17 of 30 agents interested..."
 
-## Scene 4: Interpretación (0:35-0:45)
-**Visual:** Flechas y comentarios en pantalla
-**Texto en pantalla:**
-- "✅ PMF en curso"
-- "⚠️ Probar precio $50"
-- "📊 Desviación de $13"
-**Audio:** "Está en el rango medio... voy a probar con $50 para ver si mejora..."
+## Scene 4: Interpretation (0:35-0:45)
+**Visual:** Arrows and comments on screen
+**On-screen text:**
+- "✅ PMF in progress"
+- "⚠️ Try a $50 price"
+- "📊 $13 deviation"
+**Audio:** "It's in the middle range... I'll try $50 to see if it improves..."
 
-## Scene 5: Conclusión (0:45-1:00)
-**Visual:** Volver al título del proyecto
+## Scene 5: Conclusion (0:45-1:00)
+**Visual:** Back to the project title
 **Code:**
 ```bash
-# Probar con otro precio
+# Try another price
 quickValidate(50)
 ```
-**Audio:** "Y con $50 tendríamos mejor PMF. Así de fácil validamos ideas antes de construir."
+**Audio:** "And at $50 we would get a better PMF. That's how easy it is to validate ideas before building."
 
-**Texto final:** "abs en GitHub: github.com/AntonioCuba123/abs-abm"
-**Audio:** "Prueben abs y eviten construir algo que nadie quiere."
+**Closing text:** "abs on GitHub: github.com/AntonioCuba123/abs-abm"
+**Audio:** "Try abs and avoid building something nobody wants."

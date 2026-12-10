@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** 
- * Ejemplo: Testing de features usando simulación ABM `abs`
+ * Example: testing features using the ABM simulation `abs`
  * 
  * Ejecutar: node examples/features-test.js
  */
@@ -34,28 +34,28 @@ const resultC = runAbsSimulation({
   tolerance: 30
 });
 
-console.log('=== Testing de Features con Simulación ABM `abs` ===\n');
+console.log('=== Feature Testing with the ABM Simulation `abs` ===\n');
 
 // Result A
-console.log('📊 Escenario A: 3 features ofrecidas');
+console.log('📊 Scenario A: 3 features offered');
 console.log(`   PMF Score: ${resultA.pmfScore}%`);
-console.log(`   Desviación features (abs): ${resultA.avgFeaturesDeviation.toFixed(1)}`);
+console.log(`   Features deviation (abs): ${resultA.avgFeaturesDeviation.toFixed(1)}`);
 console.log(`   ✅ Buy: ${resultA.buyCount} agents`);
 
 // Result B
-console.log('\n📊 Escenario B: Solo 1 feature ofrecida (limitado)');
+console.log('\n📊 Scenario B: only 1 feature offered (limited)');
 console.log(`   PMF Score: ${resultB.pmfScore}%`);
-console.log(`   Desviación features (abs): ${resultB.avgFeaturesDeviation.toFixed(1)}`);
+console.log(`   Features deviation (abs): ${resultB.avgFeaturesDeviation.toFixed(1)}`);
 console.log(`   ✅ Buy: ${resultB.buyCount} agents`);
 
 // Result C
-console.log('\n📊 Escenario C: 5 features premium, precio $99');
+console.log('\n📊 Scenario C: 5 premium features, price $99');
 console.log(`   PMF Score: ${resultC.pmfScore}%`);
-console.log(`   Desviación features (abs): ${resultC.avgFeaturesDeviation.toFixed(1)}`);
+console.log(`   Features deviation (abs): ${resultC.avgFeaturesDeviation.toFixed(1)}`);
 console.log(`   ✅ Buy: ${resultC.buyCount} agents`);
 
 // Analysis
-console.log('\n📝 Análisis:');
-console.log('   - More features (Scenario C) no garantiza mayor PMF si el precio está fuera de WTP');
+console.log('\n📝 Analysis:');
+console.log('   - More features (Scenario C) does not guarantee a higher PMF if the price is outside the WTP');
 console.log('   - Few features (Scenario B) claramente reduce el PMF Score');
-console.log('   - El balance features/precio es clave (Scenario A tiene mejor equilibrio)');
+console.log('   - The features/price balance is key (Scenario A has the best balance)');
