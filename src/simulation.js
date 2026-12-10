@@ -22,9 +22,12 @@ class UserAgent {
    * @param {Array} featuresOffered - Features que ofrece la startup
    */
   evaluateProposition(price, featuresOffered) {
-    // CÁLCULO ABS: Desviación de precio
+    // CÁLCULO ABS: Desviación de precio (distancia absoluta, para métricas de ajuste)
     this.priceDeviation = Math.abs(this.wtp - price);
-    
+    // Sobreprecio: cuánto EXCEDE el precio al WTP (0 si el precio es igual o menor).
+    // Un precio por debajo del WTP nunca desalienta la compra.
+    const overpay = Math.max(0, price - this.wtp);
+
     // CÁLCULO ABS: Desviación de features
     // Contamos features en común vs. necesarias
     const offeredSet = new Set(featuresOffered);
@@ -35,13 +38,14 @@ class UserAgent {
     // Features deviation: cuántas features faltan + features extra normalizado
     this.featuresDeviation = missingFeatures.length + (featuresOffered.length - commonFeatures.length) * 0.5;
     
-    // REGLA DE DECISIÓN: El agente compra si ambos abs están dentro de tolerancia
-    const priceOk = this.priceDeviation <= this.tolerance;
+    // REGLA DE DECISIÓN: compra si puede pagar el precio (precio <= WTP) y las features
+    // están dentro de tolerancia; 'maybe' si el sobreprecio o las features están en 2x tolerancia
+    const priceOk = overpay === 0; // puede pagarlo: precio <= WTP
     const featuresOk = this.featuresDeviation <= this.tolerance;
     
     if (priceOk && featuresOk) {
       this.decision = 'buy';
-    } else if (this.priceDeviation <= this.tolerance * 2 || this.featuresDeviation <= this.tolerance * 2) {
+    } else if (overpay <= this.tolerance * 2 || this.featuresDeviation <= this.tolerance * 2) {
       this.decision = 'maybe';
     } else {
       this.decision = 'no-buy';

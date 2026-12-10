@@ -15,13 +15,23 @@ assert.strictEqual(r.totalAgents, 20);
 assert.strictEqual(r.buyCount + r.maybeCount + r.noBuyCount, 20);
 assert.ok(r.pmfScore >= 0 && r.pmfScore <= 100);
 
-// Precio razonable (WTP simulado 30-80) => PMF medio
+// Precio medio (WTP simulado 30-80): compra quien tiene WTP >= precio, ~60% a $50
 const mid = avgPmf(50);
-assert.ok(mid >= 45 && mid <= 70, `PMF medio a $50 fuera de rango: ${mid.toFixed(1)}`);
+assert.ok(mid >= 50 && mid <= 70, `PMF medio a $50 fuera de rango: ${mid.toFixed(1)}`);
 
-// Extremos => PMF bajo
-assert.ok(avgPmf(5) < 5, 'PMF a $5 debería ser ~0');
-assert.ok(avgPmf(99) < 15, 'PMF a $99 debería ser bajo');
+// Un precio por debajo del WTP de todos NO desalienta la compra
+assert.strictEqual(avgPmf(5, 50), 100, 'a $5 todos (WTP >= $30) deberían comprar');
+assert.ok(avgPmf(99) < 5, 'PMF a $99 debería ser ~0');
+
+// Monotonía: subir el precio nunca sube el PMF (la demanda no crece con el precio)
+const curve = [5, 29, 40, 50, 60, 70, 80, 99].map(p => avgPmf(p, 200));
+for (let i = 1; i < curve.length; i++) {
+  assert.ok(curve[i] <= curve[i - 1] + 3, `PMF no debería subir con el precio: ${curve.map(v => v.toFixed(0)).join(' -> ')}`);
+}
+
+// Clientes con WTP mucho mayor que el precio compran (antes: 0 compradores)
+const rich = runAbsSimulation({ price: 30, wtpRange: [80, 100], numAgents: 100, seed: 1 });
+assert.strictEqual(rich.buyCount, 100);
 
 // Reproducibilidad: misma semilla => mismo resultado; semillas distintas => distinto
 const s1 = quickValidate(49, 15, {}, { seed: 7 });
