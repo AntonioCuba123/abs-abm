@@ -765,12 +765,30 @@ def s_ltv(d, t):
         d.text((x1 + 18, y + 26), f"LTV/CAC {r['ratio']:.1f} · {r['payback']} mo payback", font=f_small, fill=fade(SOFT, a))
     caption(d, t, 6.5, "The same price looks very different once you count how long people stay.", MUTED, y=640)
 
+def s_impact(d, t):
+    head(d, t, "Which feature moves the most buyers?", "Impact at $40, offering A, B, C (D weighs 3x)")
+    I = D["impact"]; rows = I["rows"]; mid = 600; scale = 380 / max(abs(r["delta"]) for r in rows)
+    d.line([mid, 165, mid, 165 + 78 * len(rows)], fill=(90, 90, 90), width=2)
+    for k, r in enumerate(rows):
+        t0 = 0.5 + k * 0.9
+        if t < t0: break
+        a = prog(t, t0, 0.4); y = 175 + k * 78
+        col = GRN if r["delta"] > 0 else RED
+        d.text((80, y + 8), f"{r['feature']} ({r['action']})", font=f_small, fill=fade(STRONG, a))
+        w = abs(r["delta"]) * scale * prog(t, t0 + 0.1, 0.8)
+        x0, x1 = (mid, mid + w) if r["delta"] > 0 else (mid - w, mid)
+        if w > 4: d.rounded_rectangle([x0, y, x1, y + 44], radius=10, fill=fade(col, a))
+        sign = "+" if r["delta"] > 0 else ""
+        tx = x1 + 12 if r["delta"] > 0 else x0 - 130
+        d.text((tx, y + 8), f"{sign}{r['delta']:.1f} pts", font=f_mono_b, fill=fade(col, a))
+    caption(d, t, 6.2, f"Baseline {I['baseline']:.0f}% buyers. Adding D, the feature that matters most, wins.", MUTED, y=660)
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "impact": (8.5, s_impact), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

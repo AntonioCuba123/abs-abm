@@ -915,6 +915,56 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   fs7.rmSync(dir7, { recursive: true, force: true });
 }
 
+// ---- Feature impact ranking ----
+{
+  const { featureImpact } = require('../src/simulation');
+  const ABC = ['Feature A', 'Feature B', 'Feature C'];
+  const base = { price: 40, wtpRange: [30, 80], seed: 3, runs: 10, numAgents: 1000, featuresOffered: ABC };
+  const r = featureImpact(base);
+  assert.deepStrictEqual(r.features.map(f => f.feature).sort(), ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E']);
+  assert.strictEqual(r.baseline.pmfScore, runMonteCarlo({ price: 40, wtpRange: [30, 80], seed: 3, runs: 10, numAgents: 1000, featuresOffered: ABC }).pmfScore.mean, 'the baseline is the Monte Carlo mean on the same seeds');
+  for (const f of r.features) {
+    assert.strictEqual(f.action, ABC.includes(f.feature) ? 'remove' : 'add');
+    assert.ok(Math.abs(r.baseline.pmfScore + f.delta - f.pmfScore) < 0.02, `${f.feature}: baseline + delta = variant`);
+    assert.ok(f.low <= f.delta && f.delta <= f.high);
+    assert.ok(f.action === 'add' ? f.delta > 0 : f.delta < 0, 'adding helps, removing hurts');
+    assert.ok(Math.abs(f.revenueDelta - 40 * f.delta / 100) < 1e-6);
+    assert.strictEqual(f.significant, true);
+  }
+  for (let i = 1; i < r.features.length; i++) assert.ok(Math.abs(r.features[i - 1].delta) >= Math.abs(r.features[i].delta), 'sorted by impact');
+  assert.deepStrictEqual(featureImpact(base), r, 'reproducible');
+  // Weights and must-haves reorder the ranking: a feature that weighs 6 beats the rest; a missing must-have beats everything
+  const wtd = featureImpact({ ...base, featuresOffered: ['Feature A'], featureWeights: { 'Feature D': 6 } });
+  assert.strictEqual(wtd.features[0].feature, 'Feature D');
+  const must = featureImpact({ ...base, featuresOffered: ['Feature A'], mustHave: ['Feature E'] });
+  assert.strictEqual(must.features[0].feature, 'Feature E');
+  assert.ok(must.features[0].delta > 20);
+  // A feature that weighs 0 does nothing: adding it changes no one's decision
+  const zero = featureImpact({ ...base, featuresOffered: ['Feature A'], featureWeights: { 'Feature D': 0 } });
+  const dz = zero.features.find(f => f.feature === 'Feature D');
+  assert.ok(dz.delta === 0 && dz.significant === false && zero.features.find(f => f.feature === 'Feature B').delta > 0);
+  // Custom feature names from the persona are candidates
+  assert.ok(featureImpact({ ...base, featuresOffered: ['Export'], persona: { featuresNeeded: ['Export', 'SSO'] }, numAgents: 200, runs: 4 }).features.some(f => f.feature === 'SSO'));
+  assert.strictEqual(featureImpact({ ...base, featuresOffered: [], runs: 3, numAgents: 100 }).baseline.pmfScore, 0);
+  assert.strictEqual(featureImpact({ ...base, runs: 1, numAgents: 100 }).features[0].significant, false, 'one run has no interval');
+  assert.throws(() => featureImpact({ price: 40 }), /needs featuresOffered/);
+  assert.throws(() => featureImpact({ ...base, runs: 0 }), RangeError);
+  assert.throws(() => featureImpact({ ...base, numAgents: 0 }), RangeError);
+  assert.throws(() => featureImpact({ ...base, mustHave: ['nope'] }), RangeError);
+
+  // CLI
+  const out8 = cli('impact', '40', '--features', 'Feature A,Feature B,Feature C', '--wtp', '30,80', '--seed', '3', '--runs', '5', '--agents', '300');
+  assert.ok(out8.includes('Feature impact at $40') && out8.includes('Biggest gain: add Feature') && out8.includes('Feature A  remove'), out8);
+  const csv8 = cli('impact', '40', '--features', 'Feature A', '--runs', '3', '--agents', '100', '--format', 'csv').split('\n');
+  assert.strictEqual(csv8[0], 'feature,action,pmf_score,delta_pts,delta_lo,delta_hi,significant,revenue_delta');
+  assert.strictEqual(csv8.filter(Boolean).length, 6);
+  assert.ok(Array.isArray(JSON.parse(cli('impact', '40', '--features', 'Feature A', '--runs', '3', '--agents', '100', '--format', 'json')).features));
+  const failsI = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(failsI('impact', '40').includes('impact needs --features'));
+  assert.ok(failsI('impact').includes('impact needs <price>'));
+  assert.ok(failsI('impact', '40', '--features', 'Feature A', '--must-have', 'Nope').includes('unknown feature'));
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

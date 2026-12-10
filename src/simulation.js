@@ -858,6 +858,56 @@ function sweepPrices(options = {}) {
   return { points, best, plateau, runs };
 }
 
+/**
+ * Feature impact ranking: how much would the share of buyers change if you added each feature you do not
+ * offer (or removed each one you do)? Every variant runs on the same simulated cohorts as the baseline
+ * (same seeds), so the differences are paired and much less noisy than comparing separate runs.
+ *
+ * Candidates are the features that exist in the market: the five built-in ones, the persona's and segments'
+ * `featuresNeeded`, and the ones you offer or weight. Honors `featureWeights` and `mustHave`.
+ *
+ * @param {object} options - Same as runAbsSimulation (needs `featuresOffered`, an array), plus `runs` (default 30)
+ *   and `numAgents` (default 1000, per run).
+ * @returns {{baseline: {featuresOffered: string[], pmfScore: number}, runs: number, numAgents: number, price: number,
+ *   features: {feature: string, action: 'add'|'remove', pmfScore: number, delta: number, low: number, high: number,
+ *   significant: boolean, revenueDelta: number}[]}} `delta` / `low` / `high` are percentage points of buyers (95% interval
+ *   across runs); `features` is sorted by impact, largest first.
+ */
+function featureImpact(options = {}) {
+  const { runs = 30, numAgents = 1000, seed = 1, price = 49, ...sim } = options;
+  validateRuns(runs, seed);
+  if (!Array.isArray(sim.featuresOffered)) throw new TypeError('featureImpact needs featuresOffered (an array of the features you offer)');
+  if (!Number.isInteger(numAgents) || numAgents < 1) throw new RangeError(`invalid numAgents: ${numAgents}. Must be an integer >= 1`);
+  const offered = [...new Set(sim.featuresOffered)];
+  const candidates = [...new Set([
+    ...FEATURE_POOL, ...(sim.persona?.featuresNeeded ?? []),
+    ...(Array.isArray(sim.segments) ? sim.segments.flatMap(g => g?.featuresNeeded ?? []) : []),
+    ...(sim.featureWeights && typeof sim.featureWeights === 'object' ? Object.keys(sim.featureWeights) : []),
+    ...(Array.isArray(sim.mustHave) ? sim.mustHave : []), ...offered
+  ])];
+  const rates = list => {
+    const out = [];
+    for (let r = 0; r < runs; r++) out.push(runAbsSimulation({ ...sim, featuresOffered: list, price, numAgents, seed: seed + r, agentDetailLimit: 0 }).buyCount / numAgents);
+    return out;
+  };
+  const base = rates(offered);
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const baseMean = mean(base);
+  const features = candidates.map(feature => {
+    const isOffered = offered.includes(feature);
+    const variant = rates(isOffered ? offered.filter(f => f !== feature) : [...offered, feature]);
+    const diffs = variant.map((v, i) => (v - base[i]) * 100);
+    const m = mean(diffs);
+    const se = runs > 1 ? Math.sqrt(diffs.reduce((acc, x) => acc + (x - m) ** 2, 0) / (runs - 1) / runs) : 0;
+    const low = m - 1.959964 * se, high = m + 1.959964 * se;
+    return {
+      feature, action: isOffered ? 'remove' : 'add', pmfScore: round2(mean(variant) * 100), delta: round2(m), low: round2(low), high: round2(high),
+      significant: runs > 1 && (low > 0 || high < 0), revenueDelta: sig(price * m / 100)
+    };
+  }).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.feature.localeCompare(b.feature));
+  return { baseline: { featuresOffered: offered, pmfScore: round2(baseMean * 100) }, runs, numAgents, price, features };
+}
+
 const MAX_OBSERVED_TOTAL = 100000;
 
 /** Wilson score interval (95%) for a proportion: well behaved for small samples and for 0% or 100%. */
@@ -1004,4 +1054,4 @@ function sensitivitySweep(options = {}) {
   };
 }
 
-module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, scaleWtpAssumption, computeEconomics, computeLifetime, summarizeWtp, UserAgent, createRng, shuffle };
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, checkObserved, scaleWtpAssumption, computeEconomics, computeLifetime, summarizeWtp, UserAgent, createRng, shuffle };

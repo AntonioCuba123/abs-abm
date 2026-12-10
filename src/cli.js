@@ -4,11 +4,12 @@
 //   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
 const path = require('path');
-const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, checkObserved, summarizeWtp } = require('./simulation');
+const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, checkObserved, summarizeWtp } = require('./simulation');
 const { parseWtpCsv, parseGaborGranger, parseVanWestendorp } = require('./data');
 
 const USAGE = `Usage:
   abs check <price> --buyers N --total M     does the simulation agree with what really happened?
+  abs impact <price> --features "A,B"        which feature would add (or lose) the most buyers?
   abs <price> [tolerance] [options]               Evaluate one price
   abs sweep <min> <max> [--step N] [--runs N]     Sweep a price range and mark the optimum
 
@@ -58,6 +59,7 @@ Examples:
   abs sweep 20 80 --wtp-file gg.csv --survey gabor-granger --cost 5   # simulate from a Gabor-Granger survey
   abs 29 --cost 6 --churn 0.05 --cac 80 --market-size 5000 --fixed-cost 20000   # subscription: LTV, payback, net profit over 12 months
   abs 49 --switching-cost 20 --incumbent-share 0.6   # 60% use an alternative and pay $20 to switch
+  abs impact 40 --features "Feature A,Feature B" --wtp 30,80   # rank every feature by the buyers it would add or remove
   abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file`;
 
 function fail(msg) {
@@ -331,6 +333,34 @@ function printSensitivity(sens, { minPrice, maxPrice, runs }) {
 }
 
 // ---- Observed-vs-simulated output (check) ------------------------------------------------
+function printImpact(r) {
+  const notes = ['Each feature is changed alone, on the same simulated customers; the effects of several changes do not simply add up.'];
+  if (r.features.every(f => !f.significant)) notes.push('No feature stands out from the noise: raise --runs or --agents, or the features do not matter to these customers.');
+  if (format === 'json') {
+    console.log(JSON.stringify({ ...r, wtp: wtpInfo, notes }, null, 2));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  if (format === 'csv') {
+    console.log(['feature', 'action', 'pmf_score', 'delta_pts', 'delta_lo', 'delta_hi', 'significant', 'revenue_delta'].join(','));
+    for (const f of r.features) console.log([f.feature, f.action, f.pmfScore, f.delta, f.low, f.high, f.significant, f.revenueDelta].map(csvCell).join(','));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  const sg = (x, d = 1) => (x > 0 ? '+' : x < 0 ? '-' : '') + Math.abs(x).toFixed(d);
+  console.log(`Feature impact at $${r.price} (${r.runs} runs of ${int(r.numAgents)} agents on the same customers)`);
+  console.log(`Baseline: ${r.baseline.featuresOffered.length ? r.baseline.featuresOffered.join(', ') : 'no features'} → PMF ${pct(r.baseline.pmfScore)}`);
+  const w = Math.max(7, ...r.features.map(f => f.feature.length));
+  console.log(`  ${'Feature'.padEnd(w)}  ${'Change'.padEnd(6)}  ${'Buyers (pts)'.padStart(12)}  ${'95% interval'.padEnd(17)}  Revenue/customer`);
+  for (const f of r.features) {
+    console.log(`  ${f.feature.padEnd(w)}  ${(f.action === 'add' ? 'add' : 'remove').padEnd(6)}  ${sg(f.delta).padStart(12)}  ${`${sg(f.low)} to ${sg(f.high)}`.padEnd(17)}  ${(f.revenueDelta < 0 ? '-' : f.revenueDelta > 0 ? '+' : '') + money(Math.abs(f.revenueDelta))}${f.significant ? '' : '  ≈ 0'}`);
+  }
+  const best = r.features.find(f => f.action === 'add' && f.significant && f.delta > 0);
+  if (best) console.log(`Biggest gain: add ${best.feature} (${sg(best.delta)} points of buyers, PMF ${pct(best.pmfScore)}).`);
+  else console.log('No missing feature adds buyers with confidence.');
+  notes.forEach(n => console.log(n));
+}
+
 function printCheck(c) {
   const { simulated: sim, observed: obs, calibration: cal } = c;
   const { rates, ...simOut } = sim;
@@ -463,6 +493,22 @@ function main() {
       fail(e.message);
     }
     printCheck(chk);
+    return;
+  }
+
+  // ---- Subcommand: impact (which feature moves the most buyers?) ----
+  if (positional[0] === 'impact') {
+    if (positional.length !== 2) fail('impact needs <price> (e.g. abs impact 40 --features "Feature A,Feature B")');
+    const impactPrice = num(positional[1], '<price>');
+    if (!features) fail('impact needs --features: the features you offer today (it ranks what adding or removing each would do)');
+    const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : undefined;
+    let imp;
+    try {
+      imp = featureImpact({ price: impactPrice, runs, numAgents: opts.agents !== undefined ? numAgents : undefined, seed, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments, ...marketOpts });
+    } catch (e) {
+      fail(e.message);
+    }
+    printImpact(imp);
     return;
   }
 
