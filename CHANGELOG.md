@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **`tools/anchors/anchors.js`**: turns a JSON or CSV file of observed shelf prices into an `abs --config` file, offline: `--use incumbent` (median price of comparable products as `incumbentPrice`) or `--use wtp-grid` (P10-P90, P25-P75, P50-P90 scenarios for `--wtp-grid`). Reads sizes from product names, drops ambiguous packs, keeps the latest snapshot per product and store.
+
 ## 2.9.0
 
 ### New

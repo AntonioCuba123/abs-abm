@@ -965,6 +965,72 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(failsI('impact', '40', '--features', 'Feature A', '--must-have', 'Nope').includes('unknown feature'));
 }
 
+// ---- Anchors from shelf prices (tools/anchors) ----
+{
+  const A = require('../tools/anchors/anchors.js');
+  const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m}: ${a} vs ${b}`);
+  // Sizes in product names
+  const sz = n => A.parseSize(n);
+  assert.deepStrictEqual(sz('Lata 410g'), { kind: 'g', amount: 410 });
+  assert.deepStrictEqual(sz('CHIFLE x 120 g.'), { kind: 'g', amount: 120 });
+  assert.deepStrictEqual(sz('Aceite 1 L'), { kind: 'ml', amount: 1000 });
+  assert.deepStrictEqual(sz('Cafe 0,5 kg'), { kind: 'g', amount: 500 });
+  assert.deepStrictEqual(sz('Gloria 6 x 410 g'), { kind: 'g', amount: 2460 });
+  assert.deepStrictEqual(sz('Jugo 1.5lt'), { kind: 'ml', amount: 1500 });
+  assert.strictEqual(sz('Pack x6 Leche Gloria'), null, 'no size');
+  assert.strictEqual(sz('Leche Tottus Sixpack Lata 410 g'), null, 'a pack without a multiplier is ambiguous, not one 410 g unit');
+  assert.strictEqual(sz('Vitamina B12'), null);
+  near(A.quantile([1, 2, 3, 4, 5], 0.5), 3, 'median'); near(A.quantile([1, 2, 3, 4, 5], 0.9), 4.6, 'p90'); near(A.quantile([7], 0.9), 7, 'single value');
+  // CSV with quotes and commas
+  assert.deepStrictEqual(A.parseCsv('name,price\n"Leche, entera 400g",4.5\nArroz 1kg,3\n'), [{ name: 'Leche, entera 400g', price: '4.5' }, { name: 'Arroz 1kg', price: '3' }]);
+
+  const row = (name, price, store, extra = {}) => ({ product_id: name, name, price, list_price: price, store, currency: 'PEN', queried_at: '2026-12-01T00:00:00Z', ...extra });
+  const rows = [row('Leche X 400g', 4.0, 's1'), row('Leche Y 400 g', 4.8, 's2'), row('Leche Z 1 kg', 10, 's1'), row('Leche W 6 x 400 g', 24, 's3'), row('Leche V 800g', 12, 's2'), row('Leche U Sixpack 400g', 20, 's3'),
+    row('Leche X 400g', 9, 's1', { queried_at: '2026-11-01T00:00:00Z' }), row('Arroz 1kg', 3.5, 's1')];
+  // per 100 g: 1.0, 1.2, 1.0, 1.0, 1.5 (the sixpack is ambiguous, the older X snapshot and the rice are out)
+  const r = A.buildAnchors(rows, { unit: 'g', use: 'incumbent', match: 'leche' });
+  assert.strictEqual(r.stats.n, 5); assert.strictEqual(r.stats.stores, 3); assert.strictEqual(r.counts.noSize, 1);
+  assert.strictEqual(r.stats.min, 1); assert.strictEqual(r.stats.p50, 1); assert.strictEqual(r.stats.p75, 1.2); assert.strictEqual(r.stats.p90, 1.38); assert.strictEqual(r.stats.max, 1.5);
+  assert.strictEqual(r.config.incumbentPrice, 1); assert.ok(!('wtpGrid' in r.config)); assert.strictEqual(r.stats.unit, '100 g');
+  assert.deepStrictEqual(A.buildAnchors(rows, { unit: 'g', use: 'wtp-grid', match: 'leche' }).config.wtpGrid, [[1, 1.38], [1, 1.2]], 'distinct scenarios only');
+  assert.strictEqual(A.buildAnchors(rows, { unit: 'g', use: 'incumbent', match: 'leche', per: 1000 }).stats.p50, 10, 'per 1000 g');
+  assert.strictEqual(A.buildAnchors(rows, { unit: 'each', use: 'incumbent', match: 'leche' }).stats.n, 6, 'per item uses every price');
+  assert.strictEqual(A.buildAnchors(rows, { unit: 'g', use: 'incumbent', match: 'LECHE', exclude: 'Z,W' }).stats.n, 3, 'exclude, case-insensitive');
+  assert.throws(() => A.buildAnchors(rows, { unit: 'g', use: 'incumbent', match: 'leche', store: 's3' }), /"matched":2/, 'store filter keeps 2 rows');
+  assert.throws(() => A.buildAnchors(rows, { unit: 'g', use: 'incumbent', match: 'leche', store: 's2' }), /only 2 comparable/, 'fewer than 3 products is not enough');
+  assert.strictEqual(A.buildAnchors(rows.map(x => ({ ...x, list_price: x.price * 2 })), { unit: 'g', use: 'incumbent', match: 'leche', priceField: 'list' }).stats.p50, 2, 'list price');
+  assert.throws(() => A.buildAnchors(rows, { unit: 'g', use: 'incumbent', match: 'leche', maxAgeDays: 5, now: '2027-01-01' }), /only 0 comparable/);
+  assert.strictEqual(A.buildAnchors(rows, { unit: 'g', use: 'incumbent', match: 'leche', maxAgeDays: 40, now: '2026-12-10' }).stats.n, 5, 'recent snapshots');
+  assert.throws(() => A.buildAnchors([...rows, row('Leche Q 400g', 5, 's1', { currency: 'USD' })], { unit: 'g', use: 'incumbent', match: 'leche' }), /mix currencies/);
+  assert.ok(A.buildAnchors([...rows, row('Leche Q 400g', 5, 's1', { currency: 'USD' })], { unit: 'g', use: 'incumbent', match: 'leche', currency: 'pen' }).stats.n === 5);
+  assert.throws(() => A.buildAnchors(rows, { unit: 'kg', use: 'incumbent' }), /--unit/);
+  assert.throws(() => A.buildAnchors(rows, { unit: 'g', use: 'both' }), /--use/);
+  assert.throws(() => A.buildAnchors(rows, { unit: 'ml', use: 'incumbent', match: 'leche' }), /only 0 comparable/);
+  assert.throws(() => A.buildAnchors(rows.slice(0, 2), { unit: 'g', use: 'incumbent' }), /only 2 comparable/);
+  assert.throws(() => A.buildAnchors(['a', 'b', 'c', 'd'].map(n => row(`Leche ${n} 100g`, 1, 's1')), { unit: 'g', use: 'wtp-grid' }), /too similar/);
+
+  // The tool end to end, and its output is a valid abs --config
+  const fs8 = require('fs'), os8 = require('os'), path8 = require('path'), { spawnSync } = require('child_process');
+  const dir8 = fs8.mkdtempSync(path8.join(os8.tmpdir(), 'abs-anchors-'));
+  const data8 = path8.join(dir8, 'prices.json'), csv8 = path8.join(dir8, 'prices.csv'), cfgI = path8.join(dir8, 'inc.json'), cfgW = path8.join(dir8, 'wtp.json');
+  fs8.writeFileSync(data8, JSON.stringify({ data: rows }));
+  fs8.writeFileSync(csv8, 'name,price,store,currency\n' + rows.map(x => `"${x.name}",${x.price},${x.store},${x.currency}`).join('\n') + '\n');
+  const tool = (...a) => spawnSync(process.execPath, [path8.join(__dirname, '..', 'tools', 'anchors', 'anchors.js'), ...a], { encoding: 'utf8' });
+  const t1 = tool(data8, '--unit', 'g', '--use', 'incumbent', '--match', 'leche', '--out', cfgI);
+  assert.strictEqual(t1.status, 0, t1.stderr); assert.ok(t1.stdout.includes('Comparable products: 5 in 3 stores') && t1.stdout.includes('Alternative price (median): 1.00 PEN per 100 g'), t1.stdout);
+  assert.strictEqual(tool(csv8, '--unit', 'g', '--use', 'incumbent', '--match', 'leche', '--exclude', 'sixpack').status, 0, 'the CSV input works');
+  assert.strictEqual(tool(data8, '--unit', 'g', '--use', 'wtp-grid', '--match', 'leche', '--out', cfgW).status, 0);
+  assert.deepStrictEqual(JSON.parse(fs8.readFileSync(cfgI, 'utf8')).incumbentPrice, 1);
+  assert.strictEqual(spawnSync(process.execPath, [path8.join(__dirname, '..', 'src', 'cli.js'), 'sweep', '0.8', '1.6', '--step', '0.2', '--runs', '5', '--agents', '60', '--config', cfgW, '--seed', '1'], { encoding: 'utf8' }).status, 0, 'wtpGrid config runs in abs');
+  assert.strictEqual(spawnSync(process.execPath, [path8.join(__dirname, '..', 'src', 'cli.js'), '1.2', '--agents', '100', '--config', cfgI, '--seed', '1'], { encoding: 'utf8' }).status, 0, 'incumbentPrice config runs in abs');
+  assert.ok(tool(data8, '--use', 'incumbent').stderr.includes('--unit is required'));
+  assert.ok(tool(data8, '--unit', 'g').stderr.includes('--use is required'));
+  assert.ok(tool().stderr.includes('needs exactly one input FILE'));
+  assert.ok(tool(path8.join(dir8, 'nope.json'), '--unit', 'g', '--use', 'incumbent').stderr.includes('nope.json'));
+  assert.ok(tool(data8, '--unit', 'g', '--use', 'incumbent', '--bogus').stderr.includes('unknown option'));
+  fs8.rmSync(dir8, { recursive: true, force: true });
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;
