@@ -4,6 +4,12 @@ Simulación basada en agentes (ABM) que estima un **PMF Score** para un precio y
 
 > ⚠️ **Es una simulación didáctica, no un estudio de mercado.** Los agentes son sintéticos: su disposición a pagar (WTP) es aleatoria, por defecto entre $30 y $80. Úsalo para explorar cómo reacciona un mercado hipotético al precio, no para decidir por ti.
 
+## Demo (32 s)
+
+<video src="https://github.com/AntonioCuba123/abs-abm/raw/main/abs-abm.mp4" controls muted width="720"></video>
+
+▶ Si no se reproduce aquí, [abre el video](abs-abm.mp4).
+
 ---
 
 ## Instalación
