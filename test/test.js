@@ -166,7 +166,7 @@ for (const p of sw.points) assert.ok(p.price >= 20 && p.price <= 100, 'prices st
 
 // Sweep CLI: warns when the last evaluated price does not reach the requested max
 const { execFileSync } = require('child_process');
-const cli = (...a) => execFileSync(process.execPath, [require('path').join(__dirname, '..', 'src', 'cli.js'), ...a], { encoding: 'utf8' });
+const cli = (...a) => execFileSync(process.execPath, [require('path').join(__dirname, '..', 'src', 'cli.js'), ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const uneven = cli('sweep', '20', '39', '--step', '10');
 assert.ok(uneven.includes('the last price evaluated is $30 (you asked for up to $39)'), 'must warn that the last price evaluated is $30');
 assert.ok(uneven.includes('end of the evaluated range'), 'an optimum at the last evaluated price must warn about the range end');
@@ -685,6 +685,25 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(failsS('40', '--wtp-file', GGF, '--survey', 'gg', '--wtp-col', '2').includes('--wtp-col does not apply'));
   assert.ok(failsS('40', '--wtp-file', GGF, '--survey', 'bogus').includes('--survey must be'));
   fs4.rmSync(dir4, { recursive: true, force: true });
+}
+
+// ---- The "what to verify with real people" tip goes to stderr only ----
+{
+  const { spawnSync } = require('child_process');
+  const run = (args, env = {}) => spawnSync(process.execPath, [require('path').join(__dirname, '..', 'src', 'cli.js'), ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+  const dflt = run(['49', '--seed', '1']);
+  assert.ok(dflt.stderr.includes('Tip:') && dflt.stderr.includes('built-in default'), dflt.stderr);
+  assert.ok(!dflt.stdout.includes('Tip:'), 'stdout is untouched');
+  assert.ok(run(['49', '--wtp', '40,90', '--seed', '1']).stderr.includes('depends mostly on the WTP you assumed'));
+  const sv = run(['40', '--wtp-file', 'examples/gabor-granger.csv', '--survey', 'gabor-granger', '--seed', '1']);
+  assert.ok(sv.stderr.includes('this market comes from survey answers'));
+  assert.ok(!run(['49', '--seed', '1'], { ABS_NO_TIPS: '1' }).stderr.includes('Tip:'), 'ABS_NO_TIPS silences it');
+  assert.ok(!run(['check', '49', '--buyers', '31', '--total', '200']).stderr.includes('Tip:'), 'check has its own advice');
+  assert.ok(!run(['survey', 'vw', 'examples/van-westendorp.csv']).stderr.includes('Tip:'));
+  const js = run(['sweep', '30', '60', '--step', '10', '--format', 'json']);
+  assert.doesNotThrow(() => JSON.parse(js.stdout), 'json stdout stays valid');
+  assert.ok(js.stderr.includes('Tip:'));
+  assert.ok(!run(['49', '--wtp', '40,90', '--seed', '1', '--wtp-grid', '1,2']).stdout.includes('Tip:'));
 }
 
 // ---- Switching cost: customers who use an alternative today ----
