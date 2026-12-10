@@ -8,9 +8,9 @@ Simulación basada en agentes (ABM) que estima un **PMF Score** para un precio y
 
 ## Demo
 
-![Demo de abs-abm: comando, PMF Score y PMF por precio](abs-abm.gif)
+![Demo de abs-abm: comando, PMF por precio y por features](abs-abm.gif)
 
-▶ [Ver la versión completa en video (33 s)](abs-abm.mp4)
+▶ [Ver la versión completa en video (38 s)](abs-abm.mp4)
 
 ---
 
