@@ -14,6 +14,7 @@ class UserAgent {
     this.decision = null; // 'buy', 'maybe', 'no-buy'
     this.priceDeviation = 0; // abs(WTP - price)
     this.featuresDeviation = 0; // abs(needed - offered)
+    this.priceDeviationRel = 0; // |WTP - precio| / max(WTP, precio), en [0, 1)
     this.featuresCoverage = 1; // fracción de features necesarias que se ofrecen (0-1)
   }
   
@@ -25,6 +26,8 @@ class UserAgent {
   evaluateProposition(price, featuresOffered, minFeatureCoverage = 0.5) {
     // CÁLCULO ABS: Desviación de precio (distancia absoluta, para métricas de ajuste)
     this.priceDeviation = Math.abs(this.wtp - price);
+    // Desviación relativa (0-1): normaliza por el mayor de WTP y precio; base del qualityScore
+    this.priceDeviationRel = this.priceDeviation / Math.max(this.wtp, price);
     // Sobreprecio: cuánto EXCEDE el precio al WTP (0 si el precio es igual o menor).
     // Un precio por debajo del WTP nunca desalienta la compra.
     const overpay = Math.max(0, price - this.wtp);
@@ -46,15 +49,18 @@ class UserAgent {
       this.featuresCoverage = 1;
     }
 
-    // REGLA DE DECISIÓN: compra si puede pagar el precio (precio <= WTP) y tu producto cubre
-    // al menos `minFeatureCoverage` de las features que necesita; en otro caso 'maybe' si el
-    // sobreprecio o las features están dentro de 2x tolerancia
+    // REGLA DE DECISIÓN
+    //  - buy:    puede pagar el precio (precio <= WTP) y tu producto cubre al menos
+    //            `minFeatureCoverage` de las features que necesita
+    //  - maybe:  no cumple del todo pero está cerca: sobreprecio <= 2x tolerancia y
+    //            cobertura >= la mitad de la exigida
+    //  - no-buy: precio muy por encima de su WTP o faltan demasiadas features
     const priceOk = overpay === 0; // puede pagarlo: precio <= WTP
     const featuresOk = this.featuresCoverage >= minFeatureCoverage;
 
     if (priceOk && featuresOk) {
       this.decision = 'buy';
-    } else if (overpay <= this.tolerance * 2 || this.featuresDeviation <= this.tolerance * 2) {
+    } else if (overpay <= this.tolerance * 2 && this.featuresCoverage >= minFeatureCoverage / 2) {
       this.decision = 'maybe';
     } else {
       this.decision = 'no-buy';
@@ -82,9 +88,17 @@ function createRng(seed) {
 const FEATURE_POOL = ['Feature A', 'Feature B', 'Feature C', 'Feature D', 'Feature E'];
 const DEFAULT_WTP_RANGE = [30, 80];
 
-/** Copia mezclada de una lista usando el generador dado (no modifica la original). */
+/**
+ * Copia mezclada de una lista (Fisher-Yates: todas las permutaciones equiprobables).
+ * No modifica la original.
+ */
 function shuffle(list, rng) {
-  return [...list].sort(() => 0.5 - rng());
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 /**
@@ -171,12 +185,16 @@ function runAbsSimulation(config = {}) {
   let noBuyCount = 0;
   let totalAbsPriceDeviation = 0;
   let totalAbsFeaturesDeviation = 0;
+  let totalPriceFit = 0;
+  let totalFeaturesCoverage = 0;
   
   for (const agent of agents) {
     agent.evaluateProposition(price, featuresOffered, minFeatureCoverage);
     
     totalAbsPriceDeviation += agent.priceDeviation;
     totalAbsFeaturesDeviation += agent.featuresDeviation;
+    totalPriceFit += 1 - agent.priceDeviationRel;
+    totalFeaturesCoverage += agent.featuresCoverage;
     
     if (agent.decision === 'buy') {
       buyCount++;
@@ -194,8 +212,12 @@ function runAbsSimulation(config = {}) {
   // PMF Score: porcentaje de agentes que tomarían la decisión de compra
   const pmfScore = (buyCount / numAgents) * 100;
   
-  // Quality Score: qué tan "ajustadas" están las desviaciones (más bajo abs = mejor)
-  const qualityScore = 100 - ((avgPriceDeviation + avgFeaturesDeviation) / 2);
+  // Quality Score (0-100): qué tan cerca está tu propuesta de lo que el cliente espera.
+  // Precio: 1 - |WTP - precio| / max(WTP, precio); features: cobertura (solo si declaraste features).
+  // 100 = precio igual al WTP de todos y todas las features cubiertas.
+  const priceFit = totalPriceFit / numAgents;
+  const featuresFit = totalFeaturesCoverage / numAgents;
+  const qualityScore = (featuresOffered === undefined ? priceFit : (priceFit + featuresFit) / 2) * 100;
   
   // Eficiencia: qué tan well targeting estamos (solo buyers vs. total)
   const targetingEfficiency = buyCount / numAgents;
@@ -248,4 +270,4 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
   });
 }
 
-module.exports = { runAbsSimulation, quickValidate, UserAgent, createRng };
+module.exports = { runAbsSimulation, quickValidate, UserAgent, createRng, shuffle };

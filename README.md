@@ -39,17 +39,17 @@ node src/cli.js 49 --seed 42                         # resultado reproducible
 
 (Con `npm link` puedes usar `abs 49` directamente.)
 
-Salida típica (sin `--seed` varía en cada corrida; es estocástico):
+Ejemplo (`--seed 8`; sin `--seed` el resultado varía en cada corrida):
 
 ```
 Precio: $49
-PMF Score: 56.67%
-Buy: 17 de 30 agentes (maybe: 13, no-buy: 0)
-Quality Score: 93.3%
-(Resultado estocástico: varía entre corridas; usa --seed N para fijarlo)
+PMF Score: 63.33%
+Buy: 19 de 30 agentes (maybe: 10, no-buy: 1)
+Quality Score: 77.83%
+(Semilla 8: el resultado es reproducible)
 ```
 
-Con `--seed 42` el resultado siempre es el mismo (`PMF Score: 60%`, `Buy: 18 de 30`).
+Con la misma semilla el resultado es siempre el mismo (p. ej. `--seed 42` → `PMF Score: 46.67%`, `Buy: 14 de 30`).
 
 ### Desde código
 
@@ -94,19 +94,20 @@ Sin `seed`, cada corrida usa `Math.random()` y el resultado cambia. Con `seed` (
 Cada agente tiene un WTP, una lista de features que necesita y una tolerancia. Compara con tu propuesta:
 
 - **Precio**: el agente puede pagarlo si `precio ≤ WTP`. Un precio por debajo de su WTP nunca desalienta la compra. El **sobreprecio** es `max(0, precio − WTP)`.
-- **Desviación de precio** (solo métrica de ajuste, para `qualityScore`) = `|WTP − precio|`
-- **Cobertura de features** = fracción de las features que el agente necesita y que tú ofreces (0–1)
-- **Desviación de features** (solo métrica de ajuste, para `qualityScore`) = features que faltan + 0.5 × features ofrecidas que no necesita
-- **Decisión**: `buy` si puede pagar el precio y la cobertura de features es ≥ `minFeatureCoverage` (0.5 por defecto; sin `featuresOffered` no se evalúa); `maybe` si el sobreprecio o la desviación de features están dentro de 2× tolerancia; `no-buy` en otro caso (en la práctica `no-buy` casi no ocurre, ver limitaciones).
+- **Cobertura de features** = fracción de las features que el agente necesita y que tú ofreces (0–1).
+- **Decisión**:
+  - `buy`: puede pagar el precio **y** la cobertura es ≥ `minFeatureCoverage` (0.5 por defecto; sin `featuresOffered` no se evalúa).
+  - `maybe`: no cumple del todo pero está cerca: sobreprecio ≤ 2× su tolerancia **y** cobertura ≥ la mitad de la exigida.
+  - `no-buy`: precio muy por encima de su WTP, o faltan demasiadas features.
 
 ## Qué devuelve
 
 | Campo | Significado |
 |---|---|
 | `pmfScore` | % de agentes que compran (0–100) |
-| `qualityScore` | `100 − promedio de desviaciones`; más alto = propuesta más ajustada |
+| `qualityScore` | **0–100**: qué tan cerca está tu propuesta de lo que el cliente espera. Promedia el ajuste de precio (`1 − \|WTP − precio\| / max(WTP, precio)`) y, si declaraste features, la cobertura. 100 = precio igual al WTP y todo cubierto. Un precio muy bajo también lo reduce: deja dinero sobre la mesa |
 | `targetingEfficiency` | compradores / total, en escala **0–1** |
-| `avgPriceDeviation`, `avgFeaturesDeviation` | desviaciones promedio |
+| `avgPriceDeviation`, `avgFeaturesDeviation` | desviaciones promedio (en dólares y en nº de features; informativas) |
 | `buyCount`, `maybeCount`, `noBuyCount`, `totalAgents` | conteos |
 | `agentDetails` | detalle de los primeros 10 agentes |
 
@@ -125,13 +126,13 @@ Con los valores por defecto (`quickValidate`, WTP $30–$80, tolerancia 15), el 
 | Precio | PMF promedio | Rango observado | Ingreso esperado por agente |
 |---|---|---|---|
 | $5 – $29 | 100% | 100% | = precio |
-| $44 | ~71% | 47–90% | ~$31 |
-| $49 | ~63% | 30–83% | ~$31 |
-| $50 | ~60% | 27–83% | ~$30 |
-| $79 | ~2% | 0–13% | ~$2 |
+| $44 | ~72% | 53–93% | ~$32 |
+| $49 | ~62% | 40–90% | ~$30 |
+| $50 | ~60% | 33–80% | ~$30 |
+| $79 | ~2% | 0–10% | ~$2 |
 | $99 | 0% | 0% | $0 |
 
-Con estos valores por defecto el ingreso esperado por agente es máximo alrededor de **$40** (≈ $32), aunque a $30 todos compran. Es un efecto del modelo (WTP uniforme de $30 a $80), no una predicción de mercado.
+Con estos valores por defecto el ingreso esperado por agente es máximo (y casi plano) entre **$38 y $44** (≈ $32), aunque a $30 todos compran. Es un efecto del modelo (WTP uniforme de $30 a $80), no una predicción de mercado.
 
 ### Efecto de las features
 
@@ -139,19 +140,20 @@ PMF promedio a **$49** (WTP $30–$80, 300 corridas) según las features que ofr
 
 | Features ofrecidas | PMF promedio |
 |---|---|
-| Solo A | ~10% |
-| A, B | ~41% |
-| A, B, C | ~56% |
+| Solo A | ~9% |
+| A, B | ~33% |
+| A, B, C | ~54% |
 | A–D | ~62% |
 | A–E, o no declarar features | ~62% (techo: solo precio) |
 
 Como el resultado es aleatorio, **ejecuta varias veces**, usa `--seed` o sube `numAgents` antes de sacar conclusiones. Estos números dependen del rango de WTP por defecto ($30–$80): si vendes algo más caro o más barato, ajústalo con `--wtp MIN,MAX` (CLI) o `persona.wtpRange` / `wtpRange` (código). Un rango inválido (`min >= max`, negativo) lanza `RangeError`.
 
-### Limitaciones conocidas
+### Limitaciones del modelo
 
-- **`no-buy` casi nunca ocurre**: la regla `maybe` se cumple si el sobreprecio *o* la desviación de features están en 2× tolerancia, y esta última casi siempre lo está.
-- **`qualityScore` no está acotado** (puede ser negativo con precios muy alejados del WTP) porque suma dólares con conteos de features.
-- El mezclado de features de los agentes no es uniforme (la `Feature E` sale menos que la `A`).
+- Los agentes son sintéticos e independientes; el WTP sigue una distribución uniforme en el rango que indiques.
+- La tolerancia crece con el WTP del agente (los que más pagan son más flexibles).
+- Los agentes necesitan features del catálogo `Feature A` … `Feature E` (o las de tu `persona`); no hay semántica de features reales.
+- Es una herramienta para explorar escenarios, no un sustituto de hablar con clientes.
 
 ## Ejemplos
 
@@ -169,7 +171,7 @@ node test-heterogeneous.js          # tipos de usuario heterogéneos (script ind
 npm test
 ```
 
-Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) y que el rango de WTP se respete y se valide.
+Comprueba la forma del resultado, que el PMF promedio ronde el 60% a $50, sea 100% a $5 y ~0% a $99, y que **nunca suba al subir el precio** (promedia muchas corridas para no depender del azar), que la misma semilla reproduzca el resultado, que las features afecten el PMF (más features nunca lo bajan; exigir más cobertura nunca lo sube) que el rango de WTP se respete y se valide, que `no-buy` crezca con el precio, que el `qualityScore` quede siempre entre 0 y 100 y que el mezclado de features sea uniforme.
 
 ## Licencia y conducta
 

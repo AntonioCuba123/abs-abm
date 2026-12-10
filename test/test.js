@@ -1,7 +1,7 @@
 // Tests deterministas en lo esencial: la simulación es aleatoria, así que se
 // comprueban promedios sobre muchas corridas y la forma del resultado.
 const assert = require('assert');
-const { quickValidate, runAbsSimulation, createRng } = require('../src/simulation');
+const { quickValidate, runAbsSimulation, createRng, shuffle } = require('../src/simulation');
 
 const avgPmf = (price, runs = 300) => {
   let s = 0;
@@ -64,6 +64,42 @@ assert.ok(cov[0] >= cov[1] && cov[1] >= cov[2], `más cobertura exigida no deber
 assert.strictEqual(cov[0], pmfWith(undefined), 'cobertura mínima 0 = ignorar features');
 assert.throws(() => runAbsSimulation({ price: 49, minFeatureCoverage: 1.5 }), RangeError);
 assert.throws(() => runAbsSimulation({ price: 49, featuresOffered: 'Feature A' }), TypeError);
+
+// no-buy real: crece con el precio, y las tres categorías suman el total
+const cheap = quickValidate(30, 15, {}, { seed: 21 });
+const pricey = quickValidate(99, 15, {}, { seed: 21 });
+const absurd = quickValidate(500, 15, {}, { seed: 21 });
+assert.strictEqual(cheap.noBuyCount, 0, 'a $30 nadie debería rechazar');
+assert.ok(pricey.noBuyCount > cheap.noBuyCount, 'a $99 debería haber no-buy');
+assert.strictEqual(absurd.noBuyCount, absurd.totalAgents, 'a $500 todos rechazan');
+for (const x of [cheap, pricey, absurd]) assert.strictEqual(x.buyCount + x.maybeCount + x.noBuyCount, x.totalAgents);
+// Faltan demasiadas features => no-buy aunque el precio sea bajo
+const noFeat = runAbsSimulation({ price: 5, numAgents: 50, seed: 4, featuresOffered: ['X'] });
+assert.strictEqual(noFeat.noBuyCount, 50);
+// buyCount (y por tanto el PMF) no depende de la regla de maybe/no-buy
+assert.strictEqual(pricey.pmfScore, pricey.buyCount / pricey.totalAgents * 100);
+
+// Quality Score acotado en [0, 100] para cualquier precio y con o sin features
+for (const price of [0.01, 1, 5, 30, 49, 99, 500, 1e6]) {
+  for (const featuresOffered of [undefined, [], ['Feature A'], ALL]) {
+    const { qualityScore } = runAbsSimulation({ price, featuresOffered, numAgents: 30, seed: 8 });
+    assert.ok(qualityScore >= 0 && qualityScore <= 100, `qualityScore fuera de rango (${qualityScore}) a $${price}`);
+  }
+}
+// Mejor ajuste: precio igual al WTP de todos + todas las features => ~100
+const perfect = runAbsSimulation({ price: 50, wtpRange: [49.99, 50.01], numAgents: 30, seed: 1, featuresOffered: ALL, minFeatureCoverage: 0 });
+assert.ok(perfect.qualityScore > 95, `ajuste perfecto debería rondar 100: ${perfect.qualityScore}`);
+
+// Mezclado uniforme (Fisher-Yates): cada elemento queda primero ~20%
+const rngU = createRng(123);
+const first = {};
+const N = 50000;
+for (let i = 0; i < N; i++) { const f = shuffle(ALL, rngU)[0]; first[f] = (first[f] || 0) + 1; }
+for (const f of ALL) {
+  const pct = first[f] / N * 100;
+  assert.ok(pct > 18.5 && pct < 21.5, `mezclado no uniforme: ${f} primero ${pct.toFixed(1)}%`);
+}
+assert.deepStrictEqual([...shuffle(ALL, createRng(1))].sort(), [...ALL].sort(), 'shuffle conserva los elementos');
 
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
