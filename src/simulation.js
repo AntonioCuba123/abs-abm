@@ -450,6 +450,7 @@ function runMonteCarlo(config = {}) {
   const revenue = [];
   const profit = [];
   const net = [];
+  const rates = []; // unrounded buyer share of each cohort
   let breakEvens = 0;
   let price;
   for (let r = 0; r < runs; r++) {
@@ -457,6 +458,7 @@ function runMonteCarlo(config = {}) {
     // Economics from the unrounded buyer share (runAbsSimulation rounds money to cents,
     // which would zero out sub-cent prices and margins)
     const rate = res.buyCount / numAgents;
+    rates.push(rate);
     price = rest.price ?? 49;
     pmf.push(res.pmfScore);
     revenue.push(price * rate);
@@ -470,7 +472,7 @@ function runMonteCarlo(config = {}) {
   if (fixedCost !== undefined) out.breakEvenUnits = computeEconomics({ price, unitCost: rest.unitCost, fixedCost }).breakEvenUnits;
   if (marketSize !== undefined) {
     // buyer-dependent fields are summarized across cohorts
-    out.expectedBuyers = summary(pmf.map(x => marketSize * x / 100), round2);
+    out.expectedBuyers = summary(rates.map(x => marketSize * x), round2);
     if (net.length) {
       out.expectedNetProfit = summary(net, sig);
       out.probBreakEven = round2(breakEvens / runs); // share of simulated cohorts that cover the fixed cost

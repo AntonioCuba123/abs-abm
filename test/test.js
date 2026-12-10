@@ -379,6 +379,13 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(String(tryFail('49', '--market-size', '10.5')).includes('--market-size must be'));
 }
 
+// Review finding (Codex, #8): expected buyers come from the unrounded buyer share
+{
+  const one = runMonteCarlo({ price: 49, numAgents: 30, seed: 8, runs: 1, marketSize: 1000000 });
+  assert.strictEqual(one.expectedBuyers.mean, Math.round(1000000 * 19 / 30 * 100) / 100, '19 of 30 buyers -> 633333.33 of 1,000,000');
+  assert.strictEqual(one.expectedBuyers.p50, one.expectedBuyers.mean);
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;
