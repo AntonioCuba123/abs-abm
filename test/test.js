@@ -294,6 +294,36 @@ assert.ok(neg.points.every(pt => pt.range.expectedProfit.p10 <= pt.range.expecte
   assert.ok(String(fails2('49', '--runs', '0')).includes('--runs must be'));
 }
 
+// Review findings (Codex, #7)
+{
+  // Sub-cent economics survive in Monte Carlo (same as sweepPrices)
+  const tinyMc = runMonteCarlo({ price: 0.001, unitCost: 0.0005, runs: 20, seed: 1, wtpRange: [0.002, 0.004] });
+  assert.ok(tinyMc.expectedRevenue.mean > 0 && tinyMc.expectedProfit.mean > 0, 'sub-cent revenue/profit must not be zeroed');
+  // Large json/csv output piped to another process must not be truncated
+  const { spawnSync } = require('child_process');
+  const cliPath = require('path').join(__dirname, '..', 'src', 'cli.js');
+  for (let i = 0; i < 3; i++) {
+    const out = spawnSync(process.execPath, [cliPath, 'sweep', '1', '500', '--step', '1', '--runs', '1', '--format', 'json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    assert.strictEqual(out.status, 0);
+    assert.strictEqual(JSON.parse(out.stdout).points.length, 500, 'piped json must be complete');
+    const csvOut = spawnSync(process.execPath, [cliPath, 'sweep', '1', '500', '--step', '1', '--runs', '1', '--format', 'csv'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    assert.strictEqual(csvOut.stdout.trim().split('\n').length, 501, 'piped csv must be complete');
+  }
+  // Data-quality warnings are still emitted (on stderr) in machine-readable modes
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abs-warn-'));
+  const f = path.join(dir, 'w.csv');
+  fs.writeFileSync(f, 'wtp\n10\n20\n30\nabc\n40\n50\n');
+  for (const args of [['30', '--format', 'json'], ['30', '--format', 'csv'], ['sweep', '10', '50', '--step', '10', '--format', 'json'], ['30', '--runs', '5', '--format', 'json']]) {
+    const o = spawnSync(process.execPath, [cliPath, ...args, '--wtp-file', f, '--seed', '1'], { encoding: 'utf8' });
+    assert.strictEqual(o.status, 0, args.join(' '));
+    assert.ok(o.stderr.includes('Only 5 responses') && o.stderr.includes('skipped'), `warnings on stderr for ${args.join(' ')}`);
+    assert.ok(!o.stdout.includes('Only 5 responses'), 'stdout stays data-only');
+    if (args.includes('json')) assert.ok(JSON.parse(o.stdout).wtp.n === 5, 'json carries the data summary');
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

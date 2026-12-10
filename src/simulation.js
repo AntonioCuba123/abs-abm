@@ -403,10 +403,13 @@ function runMonteCarlo(config = {}) {
   let price;
   for (let r = 0; r < runs; r++) {
     const res = runAbsSimulation({ ...rest, numAgents, seed: seed === undefined ? undefined : seed + r });
-    price = res.price ?? rest.price ?? 49;
+    // Economics from the unrounded buyer share (runAbsSimulation rounds money to cents,
+    // which would zero out sub-cent prices and margins)
+    const rate = res.buyCount / numAgents;
+    price = rest.price ?? 49;
     pmf.push(res.pmfScore);
-    revenue.push(res.expectedRevenue);
-    if (res.expectedProfit !== undefined) profit.push(res.expectedProfit);
+    revenue.push(price * rate);
+    if (rest.unitCost !== undefined) profit.push((price - rest.unitCost) * rate);
   }
   const summary = (values, round) => ({ mean: round(values.reduce((a, b) => a + b, 0) / values.length), ...spread(values, round) });
   const out = { runs, numAgents, price, pmfScore: summary(pmf, round2), expectedRevenue: summary(revenue, sig) };
