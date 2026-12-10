@@ -92,7 +92,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k.startsWith('_') || k === 'price' || k === 'tolerance' || k === 'sweep') continue; // keys starting with _ are notes
@@ -107,9 +107,10 @@ if (opts.config !== undefined) {
       if (cfg.sweep.step !== undefined && opts.step === undefined) opts.step = String(cfg.sweep.step);
     } else if (cfg.price !== undefined) {
       positional.push(String(cfg.price));
-      if (cfg.tolerance !== undefined) positional.push(String(cfg.tolerance));
     }
   }
+  // The configured tolerance applies whenever the command line gives none (even if it overrides the price)
+  if (positional.length === 1 && positional[0] !== 'sweep' && cfg.tolerance !== undefined) positional.push(String(cfg.tolerance));
 }
 let features;
 if (opts.features !== undefined) {

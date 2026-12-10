@@ -173,8 +173,11 @@ function makeSegments(segments) {
   }
   const total = segments.reduce((a, g) => a + (Number.isFinite(g?.share) && g.share > 0 ? g.share : NaN), 0);
   if (!Number.isFinite(total)) throw new RangeError('every segment needs a `share` greater than 0');
+  const names = segments.map((g, i) => (g?.name === undefined ? `segment ${i + 1}` : String(g.name)));
+  const dup = names.find((n, i) => names.indexOf(n) !== i);
+  if (dup !== undefined) throw new RangeError(`duplicate segment name: "${dup}". Each segment needs a unique name (results are reported by name)`);
   return segments.map((g, i) => {
-    const name = g.name === undefined ? `segment ${i + 1}` : String(g.name);
+    const name = names[i];
     const dist = makeRangeDistribution(g.distribution ?? 'uniform', g.wtpRange, `segments[${i}].wtpRange`);
     if (g.toleranceMultiplier !== undefined && !(g.toleranceMultiplier > 0)) {
       throw new RangeError(`invalid segments[${i}].toleranceMultiplier: ${g.toleranceMultiplier}. Must be greater than 0`);

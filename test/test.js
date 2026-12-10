@@ -449,6 +449,7 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
     { wtpDistribution: 'segmented', segments: [{ share: -1, wtpRange: [1, 2] }] },
     { wtpDistribution: 'segmented', segments: [{ share: 1, wtpRange: [1, 2], toleranceMultiplier: 0 }] },
     { wtpDistribution: 'segmented', segments: SEG, wtpRange: [1, 2] },
+    { wtpDistribution: 'segmented', segments: [{ name: 'same', share: 1, wtpRange: [10, 20] }, { name: 'same', share: 1, wtpRange: [60, 80] }] },
     { segments: SEG },
     { wtpDistribution: 'lognormal', wtpRange: [0, 10] },
     { wtpSamples: [1, 2, 3, 4, 5], wtpDistribution: 'lognormal' },
@@ -486,6 +487,11 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(String(tf('49', '--config', write('bad.json', { bogus: 1 }))).includes('unknown key "bogus"'));
   assert.ok(String(tf('49', '--config', market, '--wtp', '1,2')).includes('cannot be combined with segments'));
   assert.ok(String(tf('49', '--distribution', 'lognormal', '--wtp', '0,10')).includes('lognormal needs min > 0'), 'engine errors are reported cleanly, not as a stack trace');
+  // Review findings (Codex, #10)
+  assert.ok(cli('--config', write('agents.json', { price: 49, agents: 80, seed: 1 })).includes('of 80 agents'), 'agents in the config');
+  const tolCfg = write('tol.json', { price: 70, tolerance: 100, seed: 1 });
+  assert.strictEqual(cli('--config', tolCfg), cli('70', '--config', tolCfg), 'the config tolerance still applies when only the price is given on the command line');
+  assert.ok(cli('70', '5', '--config', tolCfg) !== cli('70', '--config', tolCfg), 'an explicit tolerance wins over the config');
   fs2.rmSync(dir2, { recursive: true, force: true });
 }
 
