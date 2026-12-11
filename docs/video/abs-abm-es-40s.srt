@@ -1,0 +1,27 @@
+1
+00:00:00,200 --> 00:00:05,000
+Poner precio es barato de cambiar y caro de equivocar
+
+2
+00:00:05,400 --> 00:00:10,200
+Ensaya el mercado antes de arriesgarlo, con clientes simulados
+
+3
+00:00:10,600 --> 00:00:15,400
+Encuentra el precio que más ingresos y el que más beneficio deja
+
+4
+00:00:15,800 --> 00:00:20,600
+Con tus costos: punto de equilibrio y retorno de la inversión
+
+5
+00:00:21,000 --> 00:00:25,800
+Descubre qué funcionalidad mueve de verdad la compra
+
+6
+00:00:26,200 --> 00:00:31,000
+Contrasta con ventas reales y aprende cuánto te equivocaste
+
+7
+00:00:31,400 --> 00:00:36,200
+Y calcula cuántos visitantes necesita una prueba de precios
