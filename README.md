@@ -279,6 +279,8 @@ Setup for Claude Desktop, Cursor and opencode, and how a terminal agent uses `AG
 | Which loan rate survives worse conditions? | `abs-credit stress 15 70` | [Credit](docs/credit.md) |
 | What do I lose if my riskiest applicants tolerate the highest rates? | `abs-credit 15 70 --rho 0.8` (vs `--rho 0`) | [Credit](docs/credit.md) |
 | What if I reject risky applicants or have a legal cap? | `abs-credit 15 70 --max-pd 8 --cap 36` | [Credit](docs/credit.md) |
+| How wide is the profit if defaults move together? | `abs-credit losses 15 45 --default-corr 0.3` | [Credit](docs/credit.md) |
+| Can I fit the model to my portfolio? | `abs-credit calibrate portfolio.csv` | [Credit](docs/credit.md) |
 | Use it from Node.js | `quickValidate`, `sweepPrices`, … | [Library](docs/library.md) |
 | Ask in plain language from Claude, Cursor, opencode… | `prezzio-mcp` (MCP server) | [AI agents](docs/agents.md) |
 
@@ -289,7 +291,7 @@ Every option: [Reference](docs/reference.md) or `abs --help`. For each command, 
 - It **does not predict sales**: it compares scenarios with each other, and the answer depends on your assumption about willingness to pay.
 - It **does not fit purchase history**; it can be calibrated with surveys and learn one correction to your WTP assumption from real results (`abs learn`).
 - It **does not model** competitors that react, seasonality, capacity limits, or churn that changes with price.
-- For loans, `abs-credit` is **one period and one product** (no prepayment, refinancing or delinquency stages), its defaults are **illustrative assumptions**, and it has **no calibration command yet** (unlike `abs learn` for prices). The central bank rate is an input through `--funding`, not something the model explains.
+- For loans, `abs-credit` is **one period and one product** (no prepayment, refinancing or delinquency stages), its defaults are **illustrative assumptions**, and `abs-credit calibrate` fits it only to **aggregates by rate band**, which leave some numbers unidentified. The central bank rate is an input through `--funding`, not something the model explains.
 
 More in [Limitations](docs/limitations.md).
 
