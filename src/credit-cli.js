@@ -2,13 +2,17 @@
 // CLI: abs-credit <min%> <max%> [options]   sweep annual rates and mark the most profitable one
 //      abs-credit stress <min%> <max%> [options]   the same under worse assumptions: which rate holds up?
 //      abs-credit losses <min%> <max%> [options]   simulated defaults: the spread of the profit, with defaults that move together
+//      abs-credit calibrate <file.csv> [options]   fit the model to your portfolio by rate band
 const { sweepRates, stressRates, simulateSweep, STRESS_PRESETS, DEFAULTS } = require('./credit');
+const { calibrate, parseCreditCsv } = require('./credit-calibrate');
+const fs = require('fs');
 const style = require('./style');
 style.install();
 
 const USAGE = `Usage: abs-credit <min> <max> [options]      rates in % per year, e.g. abs-credit 15 70
        abs-credit stress <min> <max> [options]   the same under worse assumptions: which rate holds up?
        abs-credit losses <min> <max> [options]   simulated defaults: how wide is the profit, if defaults move together?
+       abs-credit calibrate <file.csv> [options] fit rmax range, median default and rho to your portfolio
 Defaults are ASSUMPTIONS: replace them with your portfolio.
 
 THE LOAN
@@ -37,6 +41,12 @@ LOSSES (abs-credit losses)
   --default-corr N      0-0.99: how much defaults move together through a common shock (default 0 = independent)
   --sim-runs N          simulated portfolios (default 300, at most 2000)
 
+CALIBRATION (abs-credit calibrate FILE.csv)
+  FILE.csv              one row per rate band you really offered: rate (%), applicants, booked, defaulted (12 months)
+  --pd-sigma N          ASSUMED dispersion of risk (default ${DEFAULTS.pdSigma}); aggregates cannot estimate it
+  --pd-sensitivity N    ASSUMED rise of PD per +10pp of rate (default ${DEFAULTS.pdSensitivity}); rho is estimated given it
+  --max-pd N            your policy: applicants above this PD % are rejected (default: approve all)
+
 RUN AND OUTPUT
   --step N              step in percentage points (default 1)
   --market-size N       applicants per period: adds total profit
@@ -59,6 +69,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a.startsWith('--')) fail(`Unknown option: ${a}`);
   else pos.push(a);
 }
+if (pos[0] === 'calibrate') { runCalibrate(); return; }
 const stress = pos[0] === 'stress', losses = pos[0] === 'losses';
 if (stress || losses) pos.shift();
 if (pos.length !== 2) fail('Give the minimum and maximum annual rate in %');
@@ -167,6 +178,36 @@ function runStress() {
   if (clamped.length) console.log(`Note: ${clamped.map(s => `${s.name} (${s.clamped.join(', ')})`).join('; ')} hit the allowed limit of the parameter and was capped.`);
   if (usedPresets.length) console.log(`\nThe preset scenarios are illustrative shifts of YOUR base assumptions: adverse = funding +3 points, PD x2, LGD +0.15, rho +0.2; severe = funding +6 points, PD x3.75, LGD +0.30, rho +0.4. Replace them with the scenarios you fear (--scenario).`);
   console.log('\nAssumptions, not measurements: a stress test shows how much the answer moves, not what will happen. It changes funding, risk, loss and adverse selection together; it does not model sectors, revenue or defaults that move together.');
+}
+
+function runCalibrate() {
+  if (pos.length !== 2) fail('Give the CSV file: abs-credit calibrate portfolio.csv');
+  const num = (v, name) => { const x = Number(v); if (!Number.isFinite(x)) fail(`${name} must be a number`); return x; };
+  const copt = {};
+  if (o['pd-sigma'] !== undefined) copt.pdSigma = num(o['pd-sigma'], '--pd-sigma');
+  if (o['pd-sensitivity'] !== undefined) copt.pdSensitivity = num(o['pd-sensitivity'], '--pd-sensitivity');
+  if (o['max-pd'] !== undefined) copt.maxPd = num(o['max-pd'], '--max-pd') / 100;
+  let data, res;
+  try { data = parseCreditCsv(fs.readFileSync(pos[1], 'utf8')); res = calibrate(data, copt); } catch (e) { fail(e.code === 'ENOENT' ? `Cannot read ${pos[1]}` : e.message); }
+  if (o.format === 'json') { console.log(JSON.stringify(res, null, 2)); return; }
+  const pc = (x, d = 1) => (x * 100).toFixed(d) + '%';
+  const P = res.params, se = (k, f) => (P[k].se === null ? 'not identified' : `se ${f(P[k].se)}`);
+  const tot = k => data.reduce((s, d) => s + d[k], 0);
+  console.log(`Calibration from ${data.length} rate bands: ${tot('applicants').toLocaleString('en-US')} applicants, ${tot('booked').toLocaleString('en-US')} booked, ${tot('defaulted').toLocaleString('en-US')} defaulted within 12 months\n`);
+  console.log(`Assumed, NOT estimated: pd-sigma ${res.pdSigma}, pd-sensitivity ${res.pdSensitivity}${copt.maxPd !== undefined ? `, max-pd ${pc(copt.maxPd)}` : ', approve everyone'}\n`);
+  console.log('Estimated:');
+  console.log(`  rmax range      ${pc(P.rmaxLo.value)} - ${pc(P.rmaxHi.value)}    (${se('rmaxLo', x => pc(x, 2))} / ${se('rmaxHi', x => pc(x, 2))})`);
+  console.log(`  median PD       ${pc(P.pdMedian.value, 2)}    (${se('pdMedian', x => pc(x, 2))})${P.pdMedian.weak ? '  WEAK' : ''}`);
+  console.log(`  rho             ${P.rho.value.toFixed(2)}    (${se('rho', x => x.toFixed(2))})${P.rho.weak ? '  WEAK' : ''}\n`);
+  console.log('  rate   applicants   take-up obs / fit     default obs / fit');
+  for (const b of res.fitByBand) console.log(`${pc(b.rate).padStart(6)}  ${String(b.applicants).padStart(10)}   ${pc(b.observedTakeUp).padStart(7)} / ${pc(b.fittedTakeUp).padStart(6)}     ${(b.observedDefault === null ? 'n/a' : pc(b.observedDefault, 2)).padStart(7)} / ${pc(b.fittedDefault, 2).padStart(6)}`);
+  console.log(`\nDeviance ${res.deviance.toFixed(1)} on ${res.df} degrees of freedom (near the degrees of freedom or below: the model reproduces the bands).\n`);
+  console.log('If you change what is assumed, the fit stays about as good and the estimates move:');
+  console.log('  pd-sigma  pd-sensitivity   median PD     rho    deviance');
+  for (const r of res.profile) console.log(`${String(r.pdSigma).padStart(9)} ${String(r.pdSensitivity).padStart(15)}   ${pc(r.pdMedian, 2).padStart(9)}  ${r.rho.toFixed(2).padStart(6)}  ${r.deviance.toFixed(1).padStart(8)}`);
+  console.log(`\nUse it:  abs-credit ${Math.floor(Math.min(...data.map(d => d.rate)) * 100)} ${Math.ceil(Math.max(...data.map(d => d.rate)) * 100)} --rmax ${(P.rmaxLo.value * 100).toFixed(1)},${(P.rmaxHi.value * 100).toFixed(1)} --pd ${(P.pdMedian.value * 100).toFixed(2)} --rho ${P.rho.value.toFixed(2)} --pd-sigma ${res.pdSigma} --pd-sensitivity ${res.pdSensitivity}`);
+  console.log('\nWhat aggregates can and cannot tell you: take-up by rate identifies the acceptance range well. The default rates identify only the average level of default and how it rises with the rate, so the median, the dispersion and rho are not separable: they depend on the two assumptions above, and the table shows by how much.');
+  console.log('It also assumes the applicants in each rate band are comparable (rates assigned at random, or the same population). If you price by risk, a high rate goes to risky applicants anyway and the bands are not comparable: do not trust rho.');
 }
 
 function runLosses() {
