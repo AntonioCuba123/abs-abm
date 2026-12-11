@@ -38,6 +38,12 @@ for (const r of [18, 22]) {
 // The commands the page shows are exactly the ones that produce these tables
 for (const s of [S({}), S({ amount: 180000, lgd: 0.45 }), S({ funding: 14, pd: 15, lgd: 0.65, rho: 0.9 })]) mustHave('node src/credit-cli.js ' + args(s).join(' '));
 
+// The one-command version shown on the page gives the same optimum as the manual runs
+mustHave('node src/credit-cli.js stress ' + args(S({})).join(' '));
+const stressOut = JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'credit-cli.js'), 'stress', ...args(S({})), '--format', 'json'], { encoding: 'utf8' }).stdout);
+assert.strictEqual(stressOut.scenarios[1].sweep.optimalByProfit.profitPerApplicant, get(S({ funding: 11, pd: 8, lgd: 0.5, rho: 0.7 })).optimalByProfit.profitPerApplicant, 'stress adverse = the adverse row of the page');
+assert.strictEqual(stressOut.scenarios[2].sweep.profitable, false, 'stress severe = no profitable rate, as the page says');
+
 // What the page says about the results is true
 assert.strictEqual(get(S({ funding: 14, pd: 15, lgd: 0.65, rho: 0.9 })).profitable, false, 'severe: no rate is profitable');
 assert.ok(spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'credit-cli.js'), ...args(S({ funding: 14, pd: 15, lgd: 0.65, rho: 0.9 })), '--no-color'], { encoding: 'utf8' }).stdout.includes('WARNING'), 'severe prints a WARNING');

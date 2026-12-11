@@ -161,4 +161,75 @@ function sweepRates(min, max, options = {}) {
   };
 }
 
-module.exports = { sweepRates, evaluateRate, loanEconomics, createApplicants, DEFAULTS };
+// ---- Stress: the same sweep under worse assumptions, and the rate that holds up ----------------------------
+// A scenario is a SHIFT of your own assumptions, not a set of invented values: { fundingCost: { add: 0.03 }, pdMedian: { mul: 2 } }.
+// Each shift is { add } (percentage points / fractions), { mul } or { set }. The presets below are ILLUSTRATIVE (they are the
+// shifts of docs/credit-b2b-vehicle.md): replace them with the scenarios you actually fear.
+const STRESS_PRESETS = {
+  adverse: { fundingCost: { add: 0.03 }, pdMedian: { mul: 2 }, lgd: { add: 0.15 }, rho: { add: 0.2 } },
+  severe: { fundingCost: { add: 0.06 }, pdMedian: { mul: 3.75 }, lgd: { add: 0.30 }, rho: { add: 0.4 } }
+};
+const STRESS_BOUNDS = { fundingCost: [0, 5], pdMedian: [1e-6, 0.99], lgd: [0, 1], rho: [0, 1] };
+
+function shiftValue(key, value, spec) {
+  const kinds = ['add', 'mul', 'set'].filter(k => spec[k] !== undefined);
+  if (kinds.length !== 1 || !Number.isFinite(spec[kinds[0]])) throw new RangeError(`invalid shift for ${key}: use exactly one of add, mul, set (a number)`);
+  const raw = kinds[0] === 'add' ? value + spec.add : kinds[0] === 'mul' ? value * spec.mul : spec.set;
+  const [lo, hi] = STRESS_BOUNDS[key];
+  return { value: Math.round(Math.min(hi, Math.max(lo, raw)) * 1e9) / 1e9, clamped: raw < lo || raw > hi };
+}
+
+/**
+ * The sweep under the base assumptions and under each scenario, plus the rates that hold up across all of them.
+ * `scenarios`: preset names ('adverse', 'severe') and/or { name, fundingCost?, pdMedian?, lgd?, rho? } shifts.
+ */
+function stressRates(min, max, options = {}, scenarios = ['adverse', 'severe']) {
+  const base = resolve(options);
+  const list = [{ name: 'base' }, ...scenarios.map(sc => {
+    if (typeof sc === 'string') {
+      if (!STRESS_PRESETS[sc]) throw new RangeError(`unknown scenario "${sc}". Presets: ${Object.keys(STRESS_PRESETS).join(', ')}; or define your own`);
+      return { name: sc, ...STRESS_PRESETS[sc] };
+    }
+    if (!sc || typeof sc.name !== 'string' || !sc.name) throw new RangeError('a custom scenario needs a name');
+    return sc;
+  })];
+  const names = list.map(x => x.name);
+  if (new Set(names).size !== names.length) throw new RangeError(`scenario names must be different: ${names.join(', ')}`);
+
+  const results = list.map(sc => {
+    const params = {}, clamped = [];
+    for (const key of Object.keys(STRESS_BOUNDS)) {
+      if (sc[key] === undefined) { params[key] = base[key]; continue; }
+      const r = shiftValue(key, base[key], sc[key]);
+      params[key] = r.value;
+      if (r.clamped) clamped.push(key);
+    }
+    return { name: sc.name, params, clamped, sweep: sweepRates(min, max, { ...options, ...params }) };
+  });
+
+  // Which rate holds up? Profit per applicant of each rate in each scenario (all sweeps share the same rates).
+  const rates = results[0].sweep.rows.map(r => r.rate);
+  const profit = results.map(r => r.sweep.rows.map(x => x.profitPerApplicant));
+  const bestPer = profit.map(row => Math.max(...row));
+  const cols = rates.map((rate, j) => {
+    const col = profit.map(row => row[j]);
+    return { rate, worst: Math.min(...col), worstScenario: names[col.indexOf(Math.min(...col))], regret: Math.max(...col.map((v, i) => bestPer[i] - v)) };
+  });
+  const maximin = cols.reduce((b, c) => (c.worst > b.worst ? c : b), cols[0]);
+  const minRegret = cols.reduce((b, c) => (c.regret < b.regret ? c : b), cols[0]);
+  return {
+    scenarios: results,
+    rates,
+    robust: {
+      // Only a rate that earns something in EVERY scenario "holds up". If none does, there is no best worst case:
+      // the rate with a worst profit of 0 is just the one nobody accepts (not lending).
+      holdsUp: maximin.worst > 0,
+      maximin: maximin.worst > 0 ? { rate: maximin.rate, worstProfit: maximin.worst, scenario: maximin.worstScenario } : null,
+      minRegret: { rate: minRegret.rate, maxRegret: minRegret.regret }
+    },
+    unprofitableIn: results.filter(r => !r.sweep.profitable).map(r => r.name),
+    columns: cols
+  };
+}
+
+module.exports = { sweepRates, evaluateRate, loanEconomics, createApplicants, stressRates, STRESS_PRESETS, DEFAULTS };

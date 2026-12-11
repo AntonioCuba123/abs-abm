@@ -29,7 +29,7 @@ node src/credit-cli.js 15 70 --step 1 --funding 8 --lgd 0.6 --rmax 20,60 --agent
 
 After `npm link` the commands are `prezzio` and `prezzio-credit` (aliases `abs`, `abs-credit`).
 
-Units, a classic trap: in the credit CLI `--funding`, `--rmax`, `--pd`, `--cap` and `--max-pd` are **percent**, but `--lgd` is a **fraction 0-1** (`--lgd 0.6`). In the credit JSON the rates are fractions (`0.15` is 15%).
+Units, a classic trap: in the credit CLI `--funding`, `--rmax`, `--pd`, `--cap` and `--max-pd` are **percent**, but `--lgd` is a **fraction 0-1** (`--lgd 0.6`). In the credit JSON the rates are fractions (`0.15` is 15%). In `abs-credit stress --scenario`, `funding=+3` and `pd=+2` are percentage **points**, `lgd` and `rho` are fractions, `x2` multiplies and a plain value sets it.
 
 ## Where things are
 
