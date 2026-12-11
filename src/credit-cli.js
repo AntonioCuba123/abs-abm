@@ -188,7 +188,11 @@ function runCalibrate() {
   if (o['pd-sensitivity'] !== undefined) copt.pdSensitivity = num(o['pd-sensitivity'], '--pd-sensitivity');
   if (o['max-pd'] !== undefined) copt.maxPd = num(o['max-pd'], '--max-pd') / 100;
   let data, res;
-  try { data = parseCreditCsv(fs.readFileSync(pos[1], 'utf8')); res = calibrate(data, copt); } catch (e) { fail(e.code === 'ENOENT' ? `Cannot read ${pos[1]}` : e.message); }
+  try {
+    data = parseCreditCsv(fs.readFileSync(pos[1], 'utf8'));
+    if (data.length && Math.max(...data.map(d => d.rate)) < 0.01) fail('The rates look like fractions (0.14): the file takes them in % (14 for 14%)');
+    res = calibrate(data, copt);
+  } catch (e) { fail(e.code === 'ENOENT' ? `Cannot read ${pos[1]}` : e.message); }
   if (o.format === 'json') { console.log(JSON.stringify(res, null, 2)); return; }
   const pc = (x, d = 1) => (x * 100).toFixed(d) + '%';
   const P = res.params, se = (k, f) => (P[k].se === null ? 'not identified' : `se ${f(P[k].se)}`);
@@ -201,7 +205,8 @@ function runCalibrate() {
   console.log(`  rho             ${P.rho.value.toFixed(2)}    (${se('rho', x => x.toFixed(2))})${P.rho.weak ? '  WEAK' : ''}\n`);
   console.log('  rate   applicants   take-up obs / fit     default obs / fit');
   for (const b of res.fitByBand) console.log(`${pc(b.rate).padStart(6)}  ${String(b.applicants).padStart(10)}   ${pc(b.observedTakeUp).padStart(7)} / ${pc(b.fittedTakeUp).padStart(6)}     ${(b.observedDefault === null ? 'n/a' : pc(b.observedDefault, 2)).padStart(7)} / ${pc(b.fittedDefault, 2).padStart(6)}`);
-  console.log(`\nDeviance ${res.deviance.toFixed(1)} on ${res.df} degrees of freedom (near the degrees of freedom or below: the model reproduces the bands).\n`);
+  const fits = res.deviance <= res.df + 3 * Math.sqrt(2 * res.df);
+  console.log(`\nDeviance ${res.deviance.toFixed(1)} on ${res.df} degrees of freedom (${fits ? 'near the degrees of freedom or below: the model reproduces the bands' : 'WELL ABOVE the degrees of freedom: the model does NOT reproduce these bands, so do not use the estimates'}).\n`);
   console.log('If you change what is assumed, the fit stays about as good and the estimates move:');
   console.log('  pd-sigma  pd-sensitivity   median PD     rho    deviance');
   for (const r of res.profile) console.log(`${String(r.pdSigma).padStart(9)} ${String(r.pdSensitivity).padStart(15)}   ${pc(r.pdMedian, 2).padStart(9)}  ${r.rho.toFixed(2).padStart(6)}  ${r.deviance.toFixed(1).padStart(8)}`);

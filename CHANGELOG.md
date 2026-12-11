@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed (credit review)
+- **`abs-credit calibrate` no longer says the model reproduces the bands when it does not.** The fit sentence was fixed text; it now compares the deviance with its degrees of freedom and says the estimates must not be used when the fit is poor.
+- **`calibrate` refuses rates written as fractions** (`0.14`) instead of reading them as 0.14% and returning meaningless numbers.
+- One copy of the normal helpers (`src/stats.js`) instead of two; README and `docs/limitations.md` no longer say there is no calibration command, and the README question table lists `losses` and `calibrate`.
+
 ### Added (credit losses)
 - **`abs-credit losses`: simulated defaults, with defaults that can move together.** The plain sweep returns expected values, so a portfolio always earns the average. `losses` simulates many portfolios in which each loan defaults or not and reports the mean, the 5th and 95th percentile of the profit, the share of portfolios that lose money and the share of loans that default, and marks the best rate by mean and the best rate by P5 (a bad year). `--default-corr` (0 to 0.99) adds a shared shock (one-factor model) without changing the expected loss, only its spread; at 0 the mean matches the plain sweep. `--sim-runs` sets the portfolios (default 300, at most 2000). Engine: `simulateSweep` in `src/credit.js`. Nothing that existed changes. Guide: `docs/credit.md`, with a table pinned by `test/losses.test.js`.
 

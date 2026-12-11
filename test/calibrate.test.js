@@ -94,6 +94,21 @@ assert.ok(run('calibrate').status !== 0 && run('calibrate', 'no-such-file.csv').
 const cmd = txt.match(/Use it:  abs-credit (.*)/)[1].split(' ');
 assert.strictEqual(run(...cmd, '--no-color', '--runs', '2').status, 0, 'the suggested command runs');
 
+// The fit message is honest: a file the model cannot reproduce must not be reported as reproduced
+assert.ok(txt.includes('the model reproduces the bands') && !txt.includes('does NOT reproduce'));
+const os = require('os');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'calib-'));
+const bad = path.join(tmp, 'bad.csv');
+fs.writeFileSync(bad, 'rate,applicants,booked,defaulted\n14,4000,3000,300\n18,4000,3000,100\n22,4000,3000,400\n26,4000,3000,50\n30,4000,3000,350\n');
+const badTxt = run('calibrate', bad, '--no-color').stdout;
+assert.ok(badTxt.includes('does NOT reproduce') && !badTxt.includes('the model reproduces the bands'), 'a bad fit must be reported as one');
+// Rates given as fractions (0.14) are refused instead of read as 0.14%
+const frac = path.join(tmp, 'frac.csv');
+fs.writeFileSync(frac, 'rate,applicants,booked,defaulted\n0.14,4000,3777,201\n0.18,4000,3297,197\n0.22,4000,2821,190\n0.26,4000,2283,186\n');
+const fr = run('calibrate', frac);
+assert.ok(fr.status !== 0 && /fractions/.test(fr.stderr + fr.stdout), 'fractions are refused');
+fs.rmSync(tmp, { recursive: true, force: true });
+
 // docs/credit.md quotes this example
 const doc = fs.readFileSync(path.join(root, 'docs', 'credit.md'), 'utf8');
 const must = t => assert.ok(doc.includes(t), `docs/credit.md must contain: ${t}`);
