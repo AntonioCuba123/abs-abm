@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // CLI: abs-credit <min%> <max%> [options]   sweep annual rates and mark the most profitable one
 //      abs-credit stress <min%> <max%> [options]   the same under worse assumptions: which rate holds up?
-const { sweepRates, stressRates, STRESS_PRESETS, DEFAULTS } = require('./credit');
+//      abs-credit losses <min%> <max%> [options]   simulated defaults: the spread of the profit, with defaults that move together
+const { sweepRates, stressRates, simulateSweep, STRESS_PRESETS, DEFAULTS } = require('./credit');
 const style = require('./style');
 style.install();
 
 const USAGE = `Usage: abs-credit <min> <max> [options]      rates in % per year, e.g. abs-credit 15 70
        abs-credit stress <min> <max> [options]   the same under worse assumptions: which rate holds up?
+       abs-credit losses <min> <max> [options]   simulated defaults: how wide is the profit, if defaults move together?
 Defaults are ASSUMPTIONS: replace them with your portfolio.
 
 THE LOAN
@@ -31,6 +33,10 @@ STRESS (abs-credit stress)
   --scenarios A,B       preset scenarios: adverse, severe (default when no --scenario is given)
   --scenario NAME:CHANGES  your own, repeatable: funding=+3 (points), pd=x2 (times), lgd=+0.15, rho=+0.2; no sign = set the value
 
+LOSSES (abs-credit losses)
+  --default-corr N      0-0.99: how much defaults move together through a common shock (default 0 = independent)
+  --sim-runs N          simulated portfolios (default 300, at most 2000)
+
 RUN AND OUTPUT
   --step N              step in percentage points (default 1)
   --market-size N       applicants per period: adds total profit
@@ -43,7 +49,7 @@ RUN AND OUTPUT
 
 function fail(msg) { if (msg) console.error(style.colorFor(process.stderr) ? style.red(msg) : msg); console.error(USAGE); process.exit(1); }
 
-const WITH_VALUE = new Set(['--step', '--amount', '--term', '--funding', '--opex', '--lgd', '--rmax', '--pd', '--pd-sigma', '--rho', '--pd-sensitivity', '--max-pd', '--cap', '--market-size', '--scenarios', '--agents', '--runs', '--seed', '--format']);
+const WITH_VALUE = new Set(['--step', '--amount', '--term', '--funding', '--opex', '--lgd', '--rmax', '--pd', '--pd-sigma', '--rho', '--pd-sensitivity', '--max-pd', '--cap', '--market-size', '--scenarios', '--agents', '--runs', '--seed', '--format', '--default-corr', '--sim-runs']);
 const args = style.consume(process.argv.slice(2)), pos = [], o = {};
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -53,10 +59,11 @@ for (let i = 0; i < args.length; i++) {
   else if (a.startsWith('--')) fail(`Unknown option: ${a}`);
   else pos.push(a);
 }
-const stress = pos[0] === 'stress';
-if (stress) pos.shift();
+const stress = pos[0] === 'stress', losses = pos[0] === 'losses';
+if (stress || losses) pos.shift();
 if (pos.length !== 2) fail('Give the minimum and maximum annual rate in %');
 if (!stress && (o.scenarios !== undefined || o.scenarioList)) fail('--scenarios and --scenario belong to: abs-credit stress <min> <max>');
+if (!losses && (o['default-corr'] !== undefined || o['sim-runs'] !== undefined)) fail('--default-corr and --sim-runs belong to: abs-credit losses <min> <max>');
 const n = (v, name) => { const x = Number(v); if (!Number.isFinite(x)) fail(`${name} must be a number`); return x; };
 const pct = (v, name) => n(v, name) / 100;
 
@@ -77,9 +84,12 @@ if (o.cap !== undefined) opts.rateCap = pct(o.cap, '--cap');
 if (o['market-size'] !== undefined) opts.marketSize = n(o['market-size'], '--market-size');
 if (o.agents !== undefined) opts.numAgents = n(o.agents, '--agents');
 if (o.seed !== undefined) opts.seed = n(o.seed, '--seed');
+if (o['default-corr'] !== undefined) opts.defaultCorrelation = n(o['default-corr'], '--default-corr');
+if (o['sim-runs'] !== undefined) opts.simRuns = n(o['sim-runs'], '--sim-runs');
 if (o.format === 'json') style.setPlain(true); // machine output: never color
 
 if (stress) { runStress(); return; }
+if (losses) { runLosses(); return; }
 
 let res;
 try { res = sweepRates(min, max, opts); } catch (e) { fail(e.message); }
@@ -157,4 +167,27 @@ function runStress() {
   if (clamped.length) console.log(`Note: ${clamped.map(s => `${s.name} (${s.clamped.join(', ')})`).join('; ')} hit the allowed limit of the parameter and was capped.`);
   if (usedPresets.length) console.log(`\nThe preset scenarios are illustrative shifts of YOUR base assumptions: adverse = funding +3 points, PD x2, LGD +0.15, rho +0.2; severe = funding +6 points, PD x3.75, LGD +0.30, rho +0.4. Replace them with the scenarios you fear (--scenario).`);
   console.log('\nAssumptions, not measurements: a stress test shows how much the answer moves, not what will happen. It changes funding, risk, loss and adverse selection together; it does not model sectors, revenue or defaults that move together.');
+}
+
+function runLosses() {
+  let res;
+  try { res = simulateSweep(min, max, opts); } catch (e) { fail(e.message); }
+  if (o.format === 'json') { console.log(JSON.stringify(res, null, 2)); return; }
+  const money = x => (x < 0 ? '-' : '') + Math.abs(Math.round(x)).toLocaleString('en-US');
+  const pc = x => (x * 100).toFixed(1) + '%';
+  const corr = res.defaultCorrelation;
+  console.log(`Simulated defaults: rates ${pc(min)}-${pc(max)} · ${res.simRuns} simulated portfolios · defaults ${corr === 0 ? 'independent' : `move together (correlation ${corr})`}\n`);
+  console.log('  rate  take-up  expected      mean        P5       P95  P(loss)  defaults mean / P95');
+  for (const r of res.rows) {
+    const ps = r.profitPerApplicant;
+    const mark = r === res.optimalByMean ? '  <- best mean' : '';
+    const mark2 = r === res.optimalByP5 ? '  <- best P5' : '';
+    console.log(`${pc(r.rate).padStart(6)}  ${pc(r.takeUp).padStart(7)}  ${money(r.expectedProfitPerApplicant).padStart(8)}  ${money(ps.mean).padStart(8)}  ${money(ps.p5).padStart(8)}  ${money(ps.p95).padStart(8)}  ${pc(r.probLoss).padStart(7)}  ${(pc(r.defaultShare.mean) + ' / ' + pc(r.defaultShare.p95)).padStart(19)}${mark}${mark2}`);
+  }
+  const bm = res.optimalByMean, b5 = res.optimalByP5;
+  console.log(`\nBest rate by mean profit: ${pc(bm.rate)} -> ${money(bm.profitPerApplicant.mean)} per applicant (P5 ${money(bm.profitPerApplicant.p5)}, P95 ${money(bm.profitPerApplicant.p95)}).`);
+  console.log(`Best rate by P5 (a bad year): ${pc(b5.rate)} -> ${money(b5.profitPerApplicant.p5)} per applicant at the 5th percentile.`);
+  if (res.tailChangesTheRate) console.log('The tail changes the choice: the rate that is best on average is not the one that holds up best in a bad year.');
+  if (!res.profitable) console.log('WARNING: no rate in this range is profitable on average. Check funding cost, LGD, PD or the range.');
+  console.log('\nP5 and P95 are the 5th and 95th percentile of the profit per applicant across the simulated portfolios; P(loss) is the share of them that lose money. "expected" is the value the plain sweep gives. The correlation is an assumption: a snapshot of a portfolio does not measure it. With --agents small, the luck of each loan matters too.');
 }
