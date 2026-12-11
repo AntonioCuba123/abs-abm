@@ -3,97 +3,241 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>abs-abm · Ensaya el precio antes de cambiarlo</title>
-<meta name="description" content="Simulador de precios con clientes sintéticos. Mira quién compraría a cada precio, qué precio deja más ingresos y más beneficio, y qué supuestos debes validar.">
+<title>abs-abm · Ensaya tu precio antes de lanzarlo</title>
+<meta name="description" content="Simula a tus clientes y mira, en segundos, qué precio deja más y cuánto puede estar equivocada esa respuesta. Código abierto, sin dependencias. También para tasas de un crédito.">
 <meta name="color-scheme" content="dark light">
 <style>
-:root{--bg:#111;--fg:#ececec;--mut:#9a9a9a;--line:#2a2a2a;--card:#181818;--acc:#3ddc84;--warn:#f5b942}
-@media (prefers-color-scheme:light){:root{--bg:#fafaf8;--fg:#161616;--mut:#5c5c5c;--line:#dcdcd6;--card:#fff;--acc:#117a3d;--warn:#8a5a00}}
+:root{--bg:#111;--fg:#ececec;--mut:#a3a3a3;--line:#2a2a2a;--card:#181818;--acc:#3ddc84;--warn:#f5b942;--bad:#ff7a6b;--blue:#7aa7ff}
+@media (prefers-color-scheme:light){:root{--bg:#fafaf8;--fg:#161616;--mut:#555;--line:#dcdcd6;--card:#fff;--acc:#117a3d;--warn:#8a5a00;--bad:#c2372a;--blue:#1f5fbf}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:980px;margin:0 auto;padding:0 20px}
 a{color:var(--acc)}
-a:focus-visible,summary:focus-visible,iframe:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
-header{padding:56px 0 24px}
+a:focus-visible,summary:focus-visible,iframe:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 .kicker{font:600 13px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
-h1{font-size:clamp(32px,6vw,56px);line-height:1.08;margin:14px 0 16px;letter-spacing:-.02em}
-.lead{font-size:clamp(18px,2.4vw,21px);color:var(--mut);max-width:44em;margin:0 0 24px}
-.cta{display:inline-block;background:var(--acc);color:#04130a;font-weight:700;padding:13px 22px;border-radius:10px;text-decoration:none}
+header{padding:64px 0 20px}
+h1{font-size:clamp(34px,6.6vw,62px);line-height:1.04;margin:16px 0 18px;letter-spacing:-.03em}
+h1 em{font-style:normal;color:var(--acc)}
+.lead{font-size:clamp(18px,2.4vw,21px);color:var(--mut);max-width:40em;margin:0 0 26px}
+.lead strong{color:var(--fg)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cta{display:inline-block;background:var(--acc);color:#04130a;font-weight:700;padding:14px 24px;border-radius:10px;text-decoration:none;border:0;font-size:16px;cursor:pointer;font-family:inherit}
 @media (prefers-color-scheme:light){.cta{color:#fff}}
-.cta.ghost{background:none;color:var(--fg);border:1px solid var(--line);margin-left:8px}
-.fig{margin:8px 0 8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.cta.ghost{background:none;color:var(--fg);border:1px solid var(--line)}
+.cta.ghost:hover{border-color:var(--acc)}
+.trust{display:flex;flex-wrap:wrap;gap:6px 22px;margin:26px 0 0;padding:0;list-style:none;color:var(--mut);font-size:14px}
+.trust li::before{content:"✓ ";color:var(--acc)}
+section{padding:60px 0 4px}
+h2{font-size:clamp(25px,3.8vw,36px);line-height:1.15;margin:0 0 14px;letter-spacing:-.02em}
+.sub{color:var(--mut);margin:0 0 22px;max-width:46em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+.card h3{margin:0 0 8px;font-size:18px}
+.card p{margin:0;color:var(--mut);font-size:16px}
+/* demo */
+.demo{padding:22px}
+fieldset{border:0;margin:0 0 18px;padding:0}
+legend{font-weight:600;margin-bottom:8px;padding:0}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts label{cursor:pointer}
+.opts input{position:absolute;opacity:0;pointer-events:none}
+.opts span{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:15px}
+.opts input:checked+span{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--fg);font-weight:600}
+.opts input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.sl{display:flex;align-items:center;gap:16px;margin:6px 0 18px}
+.sl label{font-weight:600;white-space:nowrap}
+.sl output{font:700 26px/1 ui-monospace,Menlo,Consolas,monospace;min-width:4.4em;text-align:right}
+@media (max-width:600px){.sl{flex-wrap:wrap;gap:8px 12px}.sl input{flex:1 1 100%;order:3}.sl output{min-width:0;margin-left:auto;font-size:24px}}
+input[type=range]{flex:1;accent-color:var(--acc);height:34px;cursor:pointer}
+.nums{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px}
+.num{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.num b{display:block;font:700 30px/1.1 ui-monospace,Menlo,Consolas,monospace;margin-bottom:4px}
+.num small{color:var(--mut);font-size:14px}
+.num.loss b{color:var(--bad)}
+.num.ok b{color:var(--acc)}
+.verdict{font-size:18px;font-weight:600;margin:0 0 6px;min-height:3.2em}
+.insight{color:var(--mut);font-size:15px;margin:0}
+.insight strong{color:var(--fg)}
+svg{display:block;width:100%;height:auto;margin:6px 0 4px}
+.legend{display:flex;gap:18px;font-size:14px;color:var(--mut);margin:0 0 4px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.small{font-size:14px;color:var(--mut);margin:12px 2px 0}
+/* rest */
+.sit h3{font-size:17px}
+.sit .q{font-weight:700;color:var(--fg);margin:0 0 8px;font-size:18px}
+code{font:13.5px ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+.sit code{display:block;margin:12px 0 0;padding:8px 10px}
+.fig{margin:8px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
 .fig iframe{display:block;width:100%;height:clamp(600px,80vw,720px);border:0}
 @media (max-width:600px){.fig iframe{height:740px}}
 .cap{font-size:14px;color:var(--mut);margin:8px 2px 0}
-section{padding:44px 0 4px}
-h2{font-size:clamp(24px,3.6vw,32px);line-height:1.2;margin:0 0 16px;letter-spacing:-.01em}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
-.card h3{margin:0 0 8px;font-size:18px}
-.card p{margin:0;color:var(--mut);font-size:16px}
+.two{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.sidebyside{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.yes h3{color:var(--acc)} .no h3{color:var(--warn)}
+.card ul{margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:16px}
+.card li{margin:5px 0}
 .warn{border-left:4px solid var(--warn);background:var(--card);padding:16px 20px;border-radius:0 12px 12px 0}
 .warn strong{color:var(--warn)}
-video{width:100%;border-radius:12px;border:1px solid var(--line);background:#000}
+.cmd{position:relative}
+.cmd pre{margin:0;padding-right:84px}
 pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
-footer{padding:48px 0 56px;color:var(--mut);font-size:14px}
+.copy{position:absolute;top:8px;right:8px;font:600 13px/1 system-ui,sans-serif;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+.copy:hover{border-color:var(--acc)}
+.hl{color:var(--acc);font-weight:700}
+.gif{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+.tag{display:inline-block;font:600 12px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);border-radius:999px;padding:5px 10px;color:var(--mut);margin-left:8px;vertical-align:middle}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:16px}
+summary{cursor:pointer;font-weight:600}
+video{width:100%;border-radius:12px;border:1px solid var(--line);background:#000;margin-top:12px}
+.final{text-align:center;padding:72px 0 8px}
+.final h2{font-size:clamp(28px,4.6vw,44px)}
+.final .sub{margin:0 auto 24px}
+.final .btns{justify-content:center}
+footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
+
 <main>
 <header>
-  <div class="kicker">abs-abm · simulador de precios</div>
-  <h1>Ensaya el precio antes de cambiarlo</h1>
-  <p class="lead">Poner un precio es barato de cambiar y caro de equivocar. abs-abm crea clientes simulados y te muestra quién compraría a cada precio, cuál deja más ingresos, cuál más beneficio y qué supuestos tendrías que validar con clientes reales.</p>
-  <a class="cta" href="#contacto">Quiero probarlo con mi caso</a>
-  <a class="cta ghost" href="https://github.com/AntonioCuba123/abs-abm">Ver el código</a>
+  <div class="kicker">abs-abm · ensaya tu precio antes de lanzarlo</div>
+  <h1>Ensaya tu precio <em>antes de lanzarlo</em></h1>
+  <p class="lead">Un precio muy bajo cede margen; uno muy alto deja sin ventas, y suele notarse cuando el producto ya está hecho. abs-abm simula a tus clientes y muestra <strong>qué precio deja más</strong> y <strong>cuánto puede variar esa respuesta</strong> según tus supuestos.</p>
+  <div class="btns">
+    <a class="cta" href="#demo">Ver la demo ↓</a>
+    <a class="cta ghost" href="#empezar">Copiar el comando</a>
+  </div>
+  <ul class="trust">
+    <li>Sin clientes ni encuestas para empezar</li>
+    <li>Sin dependencias (Node.js)</li>
+    <li>Mismo resultado con la misma semilla</li>
+    <li>Código abierto (MIT)</li>
+  </ul>
 </header>
 
-<div class="fig">
-  <iframe id="fig" title="Máquina clasificadora: cada moneda es un cliente simulado; el precio cambia con el cursor y las monedas caen en compra, quizá o no compra" src="figura.html" loading="lazy"></iframe>
-</div>
-<p class="cap">Cada moneda es un cliente: su tamaño es lo máximo que pagaría. Mueve el cursor (o desliza en el móvil) para cambiar el precio. Los números vienen del motor real de abs-abm, no de una animación inventada.</p>
-
-<section>
-  <h2>Qué te dice</h2>
-  <div class="grid">
-    <div class="card"><h3>El precio que más deja</h3><p>Compara ingresos y beneficio a lo largo de una rampa de precios, con tus costos: punto de equilibrio y retorno de la inversión.</p></div>
-    <div class="card"><h3>Qué funcionalidad mueve la compra</h3><p>Prueba qué pasa si una función falta o sobra, y cuánto cambia la decisión de cada cliente.</p></div>
-    <div class="card"><h3>Cuánto te equivocaste</h3><p>Contrasta la simulación con ventas reales y calibra los supuestos. También calcula cuántos visitantes necesita una prueba de precios.</p></div>
+<section id="demo">
+  <h2>Mueve el precio y compara ingresos y ganancia</h2>
+  <p class="sub">Una cafetería: cada café cuesta $1.50 y hay <strong>1,000 clientes potenciales al mes</strong>. Tú supones cuánto pagarían; el simulador calcula el resto.</p>
+  <div class="card demo">
+    <fieldset>
+      <legend>Supongo que mis clientes pagarían entre…</legend>
+      <div class="opts" id="scen">
+        <label><input type="radio" name="s" value="3-6"><span>$3 y $6</span></label>
+        <label><input type="radio" name="s" value="3-8" checked><span>$3 y $8</span></label>
+        <label><input type="radio" name="s" value="4-10"><span>$4 y $10</span></label>
+      </div>
+    </fieldset>
+    <div class="sl">
+      <label for="price">Precio del café</label>
+      <input id="price" type="range" min="3" max="10" step="0.25" value="3.5">
+      <output id="priceOut" for="price">$3.50</output>
+    </div>
+    <div class="nums" aria-live="polite">
+      <div class="num"><b id="nBuy">–</b><small>de tus clientes compran</small></div>
+      <div class="num ok"><b id="nProfit">–</b><small>de ganancia al mes</small></div>
+      <div class="num" id="lossBox"><b id="nLoss">–</b><small>menos que con el mejor precio</small></div>
+    </div>
+    <p class="verdict" id="verdict" aria-live="polite"></p>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Ingresos por cliente</span><span><i style="background:var(--acc)"></i>Ganancia por cliente</span></div>
+    <svg id="chart" viewBox="0 0 640 250" role="img" aria-label="Curvas de ingreso y ganancia por cliente según el precio"></svg>
+    <p class="insight" id="insight"></p>
+    <p class="small">Simulación con tu supuesto, no una predicción de ventas. Datos del motor real de abs-abm: 50 corridas de 1,000 clientes simulados por precio. Observa que el precio con más ingresos <strong>no es</strong> el de mayor ganancia.</p>
   </div>
 </section>
 
 <section>
-  <h2>Cómo decide cada cliente</h2>
-  <p>Cada cliente simulado tiene una disposición a pagar, unas funciones que necesita y una tolerancia. <strong>Compra</strong> si el precio no supera lo que pagaría y la oferta cubre lo que necesita (al menos la mitad por defecto). Si se pasa poco o le falta poco, queda en <strong>quizá</strong>. Si no, <strong>no compra</strong>. Una función imprescindible que falta descarta la compra.</p>
+  <h2>Los caminos habituales y sus límites</h2>
+  <p class="sub">Cada forma de fijar un precio tiene un costo que suele verse tarde.</p>
+  <div class="grid">
+    <div class="card"><h3>Adivinar</h3><p>Sin números no sabes si el error es cobrar de menos (margen perdido) o de más (ventas perdidas), y se nota cuando ya pasó.</p></div>
+    <div class="card"><h3>Encuestar</h3><p>Toma semanas y entrega un rango de lo que la gente dice que pagaría, no una comparación de cuál precio deja más.</p></div>
+    <div class="card"><h3>Probar con clientes (A/B)</h3><p>Requiere clientes que quizá aún no tienes, y cada precio poco adecuado que pruebas se paga con ventas reales.</p></div>
+  </div>
+  <p class="sub" style="margin-top:18px"><strong>abs-abm no reemplaza a los clientes reales.</strong> Ayuda a elegir cuáles dos o tres precios conviene probar con ellos.</p>
 </section>
 
 <section>
-  <h2>En 40 segundos</h2>
-  <video controls preload="metadata" playsinline>
-    <source src="abs-abm-es-40s.mp4" type="video/mp4">
-    <track kind="subtitles" src="abs-abm-es-40s.vtt" srclang="es" label="Español" default>
-  </video>
+  <h2>¿Cuál es tu caso?</h2>
+  <p class="sub">Cada situación es una pregunta frecuente y el comando que la responde.</p>
+  <div class="grid sit">
+    <div class="card"><p class="q">«Voy a lanzar algo y no sé cuánto cobrar»</p><p>Barre un rango, marca el precio que más deja y cuánto varía el resultado.</p><code>abs sweep 20 100 --cost 20</code></div>
+    <div class="card"><p class="q">«¿Hago un descuento?»</p><p>Con costo $20 y clientes entre $30 y $80, bajar de $50 a $40 sube los compradores de 59% a 80%… y <strong>baja</strong> la ganancia de $17.67 a $16.03 por cliente potencial.</p><code>abs sweep 40 50 --step 10 --cost 20</code></div>
+    <div class="card"><p class="q">«¿Cubro mis costos fijos?»</p><p>Con $5,000 de costo fijo y 1,000 clientes potenciales, calcula las unidades de equilibrio y la ganancia neta.</p><code>abs 49 --cost 20 --fixed-cost 5000 --market-size 1000</code></div>
+    <div class="card"><p class="q">«¿Y si mi supuesto está mal?»</p><p>Repite el barrido bajo varios rangos y te dice qué precio aguanta si te equivocaste.</p><code>abs sweep 3 10 --cost 1.5 --wtp-grid "3,6;3,8;4,10"</code></div>
+    <div class="card"><p class="q">«¿Qué función construyo primero?»</p><p>Ordena cada función por los compradores que suma o pierde.</p><code>abs impact 40 --features "A,B,C"</code></div>
+    <div class="card"><p class="q">«Ya vendí algo: ¿qué tan lejos estaba?»</p><p>Contrasta la simulación con ventas reales y aprende cuánto te equivocaste en el supuesto.</p><code>abs learn 30 100 --observed "49:31/200"</code></div>
+  </div>
 </section>
 
 <section>
-  <h2>Lo que esto no es</h2>
-  <p class="warn"><strong>No es un estudio de mercado.</strong> Los clientes son sintéticos y su disposición a pagar es <em>tu supuesto</em> (por defecto, entre $30 y $80), no un comportamiento medido. Sirve para explorar escenarios y decidir qué validar con clientes reales, no para sustituir esa validación.</p>
+  <h2>Lo que sí te dice, y lo que no</h2>
+  <p class="sub">Qué puedes esperar del resultado y qué no.</p>
+  <div class="sidebyside">
+    <div class="card yes"><h3>Sí</h3><ul><li>Compara escenarios y marca el precio óptimo por ingresos y por ganancia.</li><li>Te dice cuánto cambia la respuesta si tu supuesto es otro.</li><li>Da un rango (P10 / P50 / P90), no una cifra falsamente exacta.</li><li>Te indica qué validar con clientes reales.</li></ul></div>
+    <div class="card no"><h3>No</h3><ul><li>No predice ventas: lo que cuenta es tu supuesto de disposición a pagar.</li><li>No ajusta tu historial de compras.</li><li>No modela competidores que reaccionan, ni estacionalidad.</li><li>No sustituye hablar con clientes.</li></ul></div>
+  </div>
+  <p class="small">Lista completa: <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/limitations.md">limitaciones</a> y <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/assumptions.md">supuestos de cada comando</a>.</p>
 </section>
 
 <section>
-  <h2>Pruébalo ahora</h2>
-  <p>El paquete aún no está publicado en npm. Clona el repositorio (Node.js 14 o superior, sin dependencias):</p>
-<pre>git clone https://github.com/AntonioCuba123/abs-abm
-cd abs-abm
-node src/cli.js 49 --seed 8</pre>
+  <h2>¿Fijas la tasa de un crédito? <span class="tag">nuevo</span></h2>
+  <p class="sub">Subir la tasa reduce la demanda y además cambia su composición: <strong>se van primero los buenos pagadores</strong>, porque los más riesgosos toleran tasas altas, y el riesgo de lo colocado sube. <code>abs-credit</code> barre la tasa y marca la de mayor beneficio esperado, con pérdida por impago, tope legal y política de crédito.</p>
+  <div class="two">
+    <img class="gif" src="credit.gif" alt="Barras de beneficio por tasa: el take-up baja y el riesgo de los créditos otorgados sube al subir la tasa" loading="lazy" width="1280" height="720">
+    <pre>  rate  take-up  avg PD   interest   funding      loss      opex    profit/applicant
+ 15.0%  100.0%    6.4%     779.99 -  418.26 -  203.50 -   80.00       78.23  &lt;- max volume
+ 20.0%  100.0%    7.0%    1050.10 -  422.55 -  225.84 -   80.00      321.71
+ 25.0%   87.4%    8.2%    1153.37 -  371.67 -  232.92 -   69.95      478.83
+ 30.0%   74.9%    9.4%    1189.86 -  319.88 -  232.39 -   59.92      577.68
+ 35.0%   62.4%   10.8%    1159.26 -  267.46 -  223.97 -   49.94      617.89  <span class="hl">&lt;- max profit</span>
+ 40.0%   50.2%   12.4%    1065.91 -  215.49 -  207.86 -   40.18      602.38
+ 45.0%   37.7%   14.2%     898.24 -  161.69 -  180.39 -   30.19      525.96
+
+Best rate by profit: 35.0% -&gt; 617.89 per applicant, take-up 62.4%, avg PD of booked loans 10.8%</pre>
+  </div>
+  <p class="warn" style="margin-top:16px"><strong>Solo supuestos ilustrativos.</strong> La tolerancia a la tasa, el riesgo y la pérdida por impago son entradas mías, no datos. No hay todavía calibración con cartera real y el modelo es de un período y un producto. <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/credit.md">Guía de crédito</a>.</p>
 </section>
 
-<section id="contacto">
-  <h2>¿Tienes un precio que decidir?</h2>
-  <p>Cuéntame tu caso (qué vendes, a qué precio, qué estás pensando cambiar) en una issue pública del repositorio. No pongas datos privados: la issue la ve cualquiera.</p>
-  <a class="cta" href="https://github.com/AntonioCuba123/abs-abm/issues/new?title=Quiero%20probar%20abs-abm%20con%20mi%20caso&amp;body=Qu%C3%A9%20vendo%3A%0APrecio%20actual%3A%0AQu%C3%A9%20estoy%20pensando%20cambiar%3A%0A">Abrir una issue en GitHub</a>
+<section>
+  <h2>Por dentro: así decide cada cliente</h2>
+  <p class="sub">Cada cliente simulado tiene una disposición a pagar (WTP), funciones que necesita y una tolerancia. <strong>Compra</strong> si el precio no supera su WTP y tu oferta cubre al menos la mitad de lo que necesita; si se pasa o le falta poco, queda en <strong>quizá</strong>; si no, <strong>no compra</strong>. Mueve el cursor: cada moneda es un cliente.</p>
+  <div class="fig">
+    <iframe id="fig" title="Máquina clasificadora: cada moneda es un cliente simulado; el precio cambia con el cursor y las monedas caen en compra, quizá o no compra" src="figura.html" loading="lazy"></iframe>
+  </div>
+  <p class="cap">Los números vienen del motor real de abs-abm. En el móvil, desliza para cambiar el precio.</p>
+  <details><summary>Ver el video de 40 segundos</summary>
+    <video controls preload="none" playsinline>
+      <source src="abs-abm-es-40s.mp4" type="video/mp4">
+      <track kind="subtitles" src="abs-abm-es-40s.vtt" srclang="es" label="Español" default>
+    </video>
+  </details>
+</section>
+
+<section id="empezar">
+  <h2>Pruébalo con tu caso en un minuto</h2>
+  <p class="sub">Node.js 14 o superior, sin instalar dependencias. El paquete aún no está en npm: se clona el repositorio.</p>
+  <div class="cmd">
+    <pre id="c1">git clone https://github.com/AntonioCuba123/abs-abm && cd abs-abm
+node src/cli.js sweep 3 10 --step 0.25 --wtp 3,8 --cost 1.5 --seed 1 --agents 1000 --runs 50</pre>
+    <button class="copy" data-target="c1" type="button">Copiar</button>
+  </div>
+  <p class="small">Resumen de lo que imprime (la salida completa incluye la tabla por precio; el CLI imprime en inglés):</p>
+<pre>Price that maximizes revenue:  $4  ($3.20 per potential customer)
+Price that maximizes profit:   $4.75  ($2.11 per potential customer)
+Spread at $4.75 (profit per potential customer): P10 $2.04 · P50 $2.10 · P90 $2.17</pre>
+  <p class="small">Ahora cambia <code>--wtp 3,8</code> por lo que crees que pagan tus clientes y <code>--cost</code> por tu costo. Todas las opciones: <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/reference.md">referencia</a>.</p>
+</section>
+
+<section class="final">
+  <h2>Ensaya el precio antes de decidirlo</h2>
+  <p class="sub">Un minuto de simulación sirve para elegir qué precios probar con clientes reales.</p>
+  <div class="btns">
+    <a class="cta" href="#empezar">Copiar el comando</a>
+    <a class="cta ghost" href="https://github.com/AntonioCuba123/abs-abm/issues/new?title=Quiero%20probar%20abs-abm%20con%20mi%20caso&amp;body=Qu%C3%A9%20vendo%3A%0APrecio%20actual%3A%0AQu%C3%A9%20estoy%20pensando%20cambiar%3A%0A">Cuéntame tu caso en una issue</a>
+  </div>
+  <p class="small">La issue es pública: no pongas datos privados.</p>
 </section>
 
 <footer>
@@ -103,8 +247,61 @@ node src/cli.js 49 --seed 8</pre>
   <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/assumptions.md">Supuestos</a>
 </footer>
 </main>
+
 <script>
-if (matchMedia('(prefers-color-scheme: light)').matches) document.getElementById('fig').src = 'figura-claro.html';
+const DATA = {"3-6":[[3,100,3,1.5],[3.25,91.8,2.984,1.607],[3.5,83.3,2.914,1.665],[3.75,75,2.811,1.687],[4,66.5,2.661,1.663],[4.25,58.3,2.478,1.604],[4.5,50.1,2.254,1.503],[4.75,41.6,1.976,1.352],[5,33.4,1.667,1.167],[5.25,24.8,1.303,0.931],[5.5,16.4,0.9,0.655],[5.75,8.3,0.476,0.352],[6,0,0,0],[6.25,0,0,0],[6.5,0,0,0],[6.75,0,0,0],[7,0,0,0],[7.25,0,0,0],[7.5,0,0,0],[7.75,0,0,0],[8,0,0,0],[8.25,0,0,0],[8.5,0,0,0],[8.75,0,0,0],[9,0,0,0],[9.25,0,0,0],[9.5,0,0,0],[9.75,0,0,0],[10,0,0,0]],"3-8":[[3,100,3,1.5],[3.25,95.1,3.09,1.664],[3.5,90.2,3.156,1.804],[3.75,84.9,3.185,1.911],[4,79.9,3.197,1.998],[4.25,75,3.186,2.062],[4.5,69.9,3.145,2.096],[4.75,64.9,3.083,2.109],[5,59.9,2.997,2.098],[5.25,55,2.89,2.064],[5.5,50.1,2.755,2.004],[5.75,45.1,2.594,1.918],[6,40,2.397,1.798],[6.25,35.1,2.193,1.667],[6.5,30,1.949,1.499],[6.75,24.8,1.675,1.303],[7,19.8,1.386,1.089],[7.25,14.8,1.072,0.85],[7.5,9.9,0.74,0.592],[7.75,4.9,0.379,0.306],[8,0,0,0],[8.25,0,0,0],[8.5,0,0,0],[8.75,0,0,0],[9,0,0,0],[9.25,0,0,0],[9.5,0,0,0],[9.75,0,0,0],[10,0,0,0]],"4-10":[[3,100,3,1.5],[3.25,100,3.25,1.75],[3.5,100,3.5,2],[3.75,100,3.75,2.25],[4,100,4,2.5],[4.25,96,4.078,2.639],[4.5,91.8,4.132,2.755],[4.75,87.7,4.163,2.848],[5,83.3,4.163,2.914],[5.25,79,4.149,2.964],[5.5,75,4.123,2.999],[5.75,70.7,4.067,3.006],[6,66.5,3.992,2.994],[6.25,62.4,3.903,2.966],[6.5,58.3,3.79,2.916],[6.75,54.2,3.661,2.847],[7,50.1,3.507,2.755],[7.25,46,3.331,2.642],[7.5,41.6,3.12,2.496],[7.75,37.5,2.907,2.345],[8,33.4,2.668,2.168],[8.25,29.1,2.399,1.963],[8.5,24.8,2.11,1.737],[8.75,20.6,1.806,1.497],[9,16.4,1.473,1.227],[9.25,12.4,1.144,0.958],[9.5,8.3,0.787,0.662],[9.75,4,0.394,0.334],[10,0,0,0]]};
+const MARKET = 1000;
+const $ = id => document.getElementById(id);
+const money = x => '$' + x.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const money0 = x => '$' + Math.round(x).toLocaleString('en-US');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function render() {
+  const key = document.querySelector('input[name=s]:checked').value;
+  const pts = DATA[key];
+  const price = Number($('price').value);
+  const cur = pts.find(p => Math.abs(p[0] - price) < 1e-9) || pts[0];
+  const bestP = pts.reduce((a, p) => p[3] > a[3] ? p : a);
+  const bestR = pts.reduce((a, p) => p[2] > a[2] ? p : a);
+  const lost = Math.max(0, (bestP[3] - cur[3]) * MARKET);
+  $('priceOut').textContent = money(price);
+  $('nBuy').textContent = Math.round(cur[1]) + '%';
+  $('nProfit').textContent = money0(cur[3] * MARKET);
+  $('nLoss').textContent = money0(lost);
+  $('lossBox').className = 'num' + (lost < 20 ? ' ok' : ' loss');
+  const near = lost < 0.015 * bestP[3] * MARKET;
+  let v;
+  if (near) v = 'Estás en la zona del mejor precio bajo este supuesto.';
+  else if (price < bestP[0]) v = 'Vendes mucho, pero con menos margen por cliente del que podrías tener.';
+  else v = 'El precio es alto: las ventas que pierdes superan el margen que ganas.';
+  $('verdict').textContent = v;
+  const bests = Object.values(DATA).map(d => d.reduce((a, p) => p[3] > a[3] ? p : a)[0]);
+  $('insight').innerHTML = 'Más ingresos: <strong>' + money(bestR[0]) + '</strong> · más ganancia: <strong>' + money(bestP[0]) + '</strong>. Con otro supuesto el mejor precio se mueve entre <strong>' + money(Math.min(...bests)) + '</strong> y <strong>' + money(Math.max(...bests)) + '</strong>: por eso la herramienta muestra esa variación y no solo un precio.';
+  // chart
+  const W = 640, H = 250, L = 44, R = 14, T = 14, B = 34;
+  const ymax = Math.max(...pts.map(p => p[2])) * 1.12;
+  const X = p => L + (p - 3) / 7 * (W - L - R), Y = v => H - B - v / ymax * (H - T - B);
+  const line = (i, col) => '<polyline fill="none" stroke="' + col + '" stroke-width="3" stroke-linejoin="round" points="' + pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[i]).toFixed(1)).join(' ') + '"/>';
+  let s = '';
+  for (const t of [0, 1, 2, 3]) if (t <= ymax) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" stroke="' + css('--line') + '"/><text x="' + (L - 8) + '" y="' + (Y(t) + 4) + '" text-anchor="end" font-size="12" fill="' + css('--mut') + '">$' + t + '</text>';
+  for (const t of [3, 4, 5, 6, 7, 8, 9, 10]) s += '<text x="' + X(t) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="12" fill="' + css('--mut') + '">$' + t + '</text>';
+  s += line(2, css('--blue')) + line(3, css('--acc'));
+  s += '<circle cx="' + X(bestR[0]) + '" cy="' + Y(bestR[2]) + '" r="6" fill="' + css('--blue') + '"/><circle cx="' + X(bestP[0]) + '" cy="' + Y(bestP[3]) + '" r="6" fill="' + css('--acc') + '"/>';
+  s += '<line x1="' + X(price) + '" x2="' + X(price) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="' + css('--fg') + '" stroke-dasharray="4 4"/>';
+  s += '<circle cx="' + X(price) + '" cy="' + Y(cur[3]) + '" r="5" fill="' + css('--bg') + '" stroke="' + css('--fg') + '" stroke-width="2"/>';
+  $('chart').innerHTML = s;
+}
+$('price').addEventListener('input', render);
+document.querySelectorAll('input[name=s]').forEach(r => r.addEventListener('change', render));
+matchMedia('(prefers-color-scheme: light)').addEventListener && matchMedia('(prefers-color-scheme: light)').addEventListener('change', render);
+render();
+if (matchMedia('(prefers-color-scheme: light)').matches) $('fig').src = 'figura-claro.html';
+document.querySelectorAll('.copy').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var t = $(b.dataset.target).textContent;
+    var done = function () { b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, done); else done();
+  });
+});
 </script>
 </body>
 </html>
