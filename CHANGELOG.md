@@ -6,6 +6,8 @@
 - `abs-credit`: sweep the annual rate of a loan and mark the rate with the highest expected profit. Synthetic applicants have a rate they tolerate and a default probability; adverse selection (`--rho`), default loss (`--lgd`), a PD that rises with the rate, a legal cap (`--cap`) and a credit policy (`--max-pd`) are modeled. Library: `src/credit.js` (`sweepRates`, `evaluateRate`, `loanEconomics`, `createApplicants`). Guide: `docs/credit.md`, animation `docs/credit.gif` (scene `credit` in `tools/gifs`). All defaults are illustrative assumptions, not data.
 
 ### Docs
+- New landing video (`site/abs-abm-es-40s.mp4`, 40 s, 0.9 MB instead of 2.3 MB) rendered with Remotion from real engine numbers: the cafe (what sells most is not what earns most), how the best price moves with the WTP assumption, and the loan rate. Tooling in `tools/video` (not part of the npm package); the subtitles follow the new script.
+### Docs
 - The README and the package description now present both uses: pricing (`abs`) and the annual rate of a loan (`abs-credit`), with a loan-rate example, a five-step guide, new rows in the command table and the credit limits in "What it does not do".
 - The README links to the deployed landing page, and `.gitignore` ignores the local `.wrangler/` folder.
 
