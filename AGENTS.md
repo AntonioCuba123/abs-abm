@@ -31,6 +31,13 @@ After `npm link` the commands are `prezzio` and `prezzio-credit` (aliases `abs`,
 
 Units, a classic trap: in the credit CLI `--funding`, `--rmax`, `--pd`, `--cap` and `--max-pd` are **percent**, but `--lgd` is a **fraction 0-1** (`--lgd 0.6`). In the credit JSON the rates are fractions (`0.15` is 15%).
 
+## Where things are
+
+- `src/simulation.js`, `src/credit.js`: the engines. `src/data.js`: survey and CSV readers. `src/style.js`: green terminal style (never in json/csv or piped output).
+- `src/cli.js` is only the entry point. The `abs` command lives in `src/cli/`: `args.js` (reads the command line and `--config`), `context.js` (validates every option once), `commands/*.js` (one file per command), `print.js` (human output), `usage.js` (the `--help` text), `lessons.js` (the data of `abs practice`).
+- `abs practice` runs real commands; `test/practice.test.js` checks that every claim a lesson makes is true of the output. Change a lesson and the test tells you if the text stopped being true.
+- `test/structure.test.js` keeps every module under 300 lines: split before it grows back.
+
 ## Working on this repo
 
 - `npm test` must pass (Node 18, 20, 22 in CI). No dependencies: keep it that way.

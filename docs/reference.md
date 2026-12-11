@@ -49,6 +49,7 @@ COMMANDS
   abs impact <price> --features "A,B"          Which feature would add (or lose) the most buyers?
   abs learn [min max] --observed "49:31/200"   Learn how much customers really pay from real results (Bayesian)
   abs experiment <min> <max>                   How many visitors does it take to find the best price by testing it?
+  abs practice [n]                             Learn by doing: 8 guided lessons that run real commands
 
 THE CUSTOMERS: WHAT THEY WOULD PAY
   --wtp MIN,MAX                      range of what your customers would pay (default 30,80)

@@ -47,7 +47,7 @@ function paintLine(line) {
   if (/^(Warning|WARNING)|⚠/.test(line)) return yellow(line);
   if (/^[A-Z][A-Z0-9 &/,'()-]{2,}$/.test(line)) return bold(line);          // section headers in the help
   if (/^Usage:/.test(line)) return bold(line);
-  const marker = line.indexOf('<-');
+  const marker = line.search(/<-|◀/);
   if (marker >= 0) return green(line.slice(0, marker)) + bold(line.slice(marker));   // optimum markers
   if (/^(PMF Score|Price that maximizes|Best rate|Rate that maximizes|Total profit)/.test(line)) return bold(line);
   let m = line.match(/^(\s+)(--[a-z][a-z0-9-]*)(.*)$/);                       // option lines: the flag stands out

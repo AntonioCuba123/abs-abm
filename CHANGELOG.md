@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+### Added (learning)
+- **`abs practice`: learn by doing.** Eight guided lessons (`abs practice`, `abs practice 1` ... `8`) that run the real command with a fixed seed, explain how to read the result, suggest variations and name the typical mistake: one price, a price curve, a wrong WTP assumption, spread, features and must-haves, subscriptions, loan rates and checking against reality. `test/practice.test.js` runs every command a lesson mentions and checks each claim against the output.
+
 ### Changed (the command line)
+- **The command line is split into modules.** `src/cli.js` (940 lines) is now a 6-line entry point plus `src/cli/` (`args`, `context`, `print`, `usage`, `util`, `tips`, `lessons` and one file per command in `commands/`). No behavior change: stdout, stderr and exit code of 35 commands (price and credit, valid and invalid, with and without color) are byte-identical to before. `test/structure.test.js` keeps every module under 300 lines.
 - **Green terminal style.** In a terminal the output is green, the optimum markers and the key lines are brighter, and `--help` opens with an ASCII banner. It is only used when it is safe: never when the output is piped, never with `--format json` or `csv`, and `--no-color` or `NO_COLOR` turn it off (`--color` or `FORCE_COLOR` force it). Piped output is byte-for-byte what it was (checked against `main` on nine commands), so scripts and agents are unaffected. New `src/style.js`, no dependencies; `test/style.test.js`.
 - **`--help` is organized in sections** (commands, the customers, features, competition, your business, options for one command, run and output, examples) in both `abs` and `abs-credit`. Every option is still there; `docs/reference.md` is regenerated.
 
