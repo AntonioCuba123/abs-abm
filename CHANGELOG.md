@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-### Docs
-- The README and the library guide explain how to use the npm package: `npx prezzio 49`, `npm install -g prezzio` and `require('prezzio')`.
-
 ### Added (credit)
 - **`docs/credit-b2b-vehicle.md`: a worked credit case, vehicle loans to businesses.** Three exercises with the existing `abs-credit` (rate and adverse selection, loan size and loss, stress), compared by profit over the amount lent, with what the simulator does not model. It names the official sources to check (SBS, BCRP, SUNARP) as pointers only: identified, not reviewed, and no limit copied. `test/credit-b2b.test.js` pins every number and command on the page.
 
