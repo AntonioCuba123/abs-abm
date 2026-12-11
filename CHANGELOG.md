@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added (credit losses)
+- **`abs-credit losses`: simulated defaults, with defaults that can move together.** The plain sweep returns expected values, so a portfolio always earns the average. `losses` simulates many portfolios in which each loan defaults or not and reports the mean, the 5th and 95th percentile of the profit, the share of portfolios that lose money and the share of loans that default, and marks the best rate by mean and the best rate by P5 (a bad year). `--default-corr` (0 to 0.99) adds a shared shock (one-factor model) without changing the expected loss, only its spread; at 0 the mean matches the plain sweep. `--sim-runs` sets the portfolios (default 300, at most 2000). Engine: `simulateSweep` in `src/credit.js`. Nothing that existed changes. Guide: `docs/credit.md`, with a table pinned by `test/losses.test.js`.
+
 ### Changed (README)
 - **The README is now a detailed, visual tour.** It adds a contents line, an install section, "See it in action" with 19 of the existing animations and a new one for the credit stress test (`docs/credit-stress.gif`, captions in Spanish), a stress-test subsection, "Use it from code", "Use it with AI agents", the project layout and the tests. The ICP section and the command table are unchanged. The limit checked by `npm test` goes from 200 to 420 lines, and the warning emoji is gone.
 - `docs/agents.md` said the MCP server has three tools; it has four.
