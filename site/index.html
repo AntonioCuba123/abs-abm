@@ -103,10 +103,10 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
 <main>
 <header>
   <div class="kicker">abs-abm · ensaya tu precio antes de lanzarlo</div>
-  <h1>Tu precio es una apuesta. <em>Deja de hacerla a ciegas.</em></h1>
-  <p class="lead">Muy bajo, regalas margen. Muy alto, nadie compra, y lo descubres cuando ya lo construiste todo. abs-abm simula a tus clientes y te muestra <strong>en segundos qué precio deja más</strong>, y <strong>cuánto puede estar equivocada esa respuesta</strong>.</p>
+  <h1>Ensaya tu precio <em>antes de lanzarlo</em></h1>
+  <p class="lead">Un precio muy bajo cede margen; uno muy alto deja sin ventas, y suele notarse cuando el producto ya está hecho. abs-abm simula a tus clientes y muestra <strong>qué precio deja más</strong> y <strong>cuánto puede variar esa respuesta</strong> según tus supuestos.</p>
   <div class="btns">
-    <a class="cta" href="#demo">Mover el precio ↓</a>
+    <a class="cta" href="#demo">Ver la demo ↓</a>
     <a class="cta ghost" href="#empezar">Copiar el comando</a>
   </div>
   <ul class="trust">
@@ -118,8 +118,8 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
 </header>
 
 <section id="demo">
-  <h2>Mueve el precio. Mira lo que te cuesta equivocarte.</h2>
-  <p class="sub">Una cafetería: cada café cuesta $1.50 y hay <strong>1,000 clientes potenciales al mes</strong>. Tú supones cuánto pagarían; el simulador hace el resto.</p>
+  <h2>Mueve el precio y compara ingresos y ganancia</h2>
+  <p class="sub">Una cafetería: cada café cuesta $1.50 y hay <strong>1,000 clientes potenciales al mes</strong>. Tú supones cuánto pagarían; el simulador calcula el resto.</p>
   <div class="card demo">
     <fieldset>
       <legend>Supongo que mis clientes pagarían entre…</legend>
@@ -137,30 +137,30 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
     <div class="nums" aria-live="polite">
       <div class="num"><b id="nBuy">–</b><small>de tus clientes compran</small></div>
       <div class="num ok"><b id="nProfit">–</b><small>de ganancia al mes</small></div>
-      <div class="num" id="lossBox"><b id="nLoss">–</b><small>que dejas sobre la mesa vs. el mejor precio</small></div>
+      <div class="num" id="lossBox"><b id="nLoss">–</b><small>menos que con el mejor precio</small></div>
     </div>
     <p class="verdict" id="verdict" aria-live="polite"></p>
     <div class="legend"><span><i style="background:var(--blue)"></i>Ingresos por cliente</span><span><i style="background:var(--acc)"></i>Ganancia por cliente</span></div>
     <svg id="chart" viewBox="0 0 640 250" role="img" aria-label="Curvas de ingreso y ganancia por cliente según el precio"></svg>
     <p class="insight" id="insight"></p>
-    <p class="small">Simulación con tu supuesto, no una predicción de ventas. Datos del motor real de abs-abm: 50 corridas de 1,000 clientes simulados por precio. Pruébalo: el precio que más ingresos da <strong>no es</strong> el que más ganancia deja.</p>
+    <p class="small">Simulación con tu supuesto, no una predicción de ventas. Datos del motor real de abs-abm: 50 corridas de 1,000 clientes simulados por precio. Observa que el precio con más ingresos <strong>no es</strong> el de mayor ganancia.</p>
   </div>
 </section>
 
 <section>
-  <h2>Por qué no basta con adivinar, preguntar ni probar</h2>
-  <p class="sub">Cada camino para fijar un precio tiene un costo que se nota tarde.</p>
+  <h2>Los caminos habituales y sus límites</h2>
+  <p class="sub">Cada forma de fijar un precio tiene un costo que suele verse tarde.</p>
   <div class="grid">
-    <div class="card"><h3>Adivinar</h3><p>Un precio bajo llena la caja de clientes y vacía el margen; uno alto te deja sin ventas. Sin números no sabes cuál de los dos errores cometes, y lo ves cuando ya pasó.</p></div>
-    <div class="card"><h3>Encuestar</h3><p>Toma semanas, y aun así recibes un rango de lo que la gente dice, no una comparación de qué precio te deja más.</p></div>
-    <div class="card"><h3>Probar con clientes (A/B)</h3><p>Necesita clientes que todavía no tienes, y cada precio malo que pruebas se paga con ventas reales.</p></div>
+    <div class="card"><h3>Adivinar</h3><p>Sin números no sabes si el error es cobrar de menos (margen perdido) o de más (ventas perdidas), y se nota cuando ya pasó.</p></div>
+    <div class="card"><h3>Encuestar</h3><p>Toma semanas y entrega un rango de lo que la gente dice que pagaría, no una comparación de cuál precio deja más.</p></div>
+    <div class="card"><h3>Probar con clientes (A/B)</h3><p>Requiere clientes que quizá aún no tienes, y cada precio poco adecuado que pruebas se paga con ventas reales.</p></div>
   </div>
-  <p class="sub" style="margin-top:18px"><strong>abs-abm no reemplaza a los clientes reales.</strong> Te dice cuáles dos o tres precios vale la pena probar con ellos, antes de gastar tiempo y ventas en los demás.</p>
+  <p class="sub" style="margin-top:18px"><strong>abs-abm no reemplaza a los clientes reales.</strong> Ayuda a elegir cuáles dos o tres precios conviene probar con ellos.</p>
 </section>
 
 <section>
   <h2>¿Cuál es tu caso?</h2>
-  <p class="sub">Cada situación es una pregunta que ya te hiciste y un comando que la responde.</p>
+  <p class="sub">Cada situación es una pregunta frecuente y el comando que la responde.</p>
   <div class="grid sit">
     <div class="card"><p class="q">«Voy a lanzar algo y no sé cuánto cobrar»</p><p>Barre un rango, marca el precio que más deja y cuánto varía el resultado.</p><code>abs sweep 20 100 --cost 20</code></div>
     <div class="card"><p class="q">«¿Hago un descuento?»</p><p>Con costo $20 y clientes entre $30 y $80, bajar de $50 a $40 sube los compradores de 59% a 80%… y <strong>baja</strong> la ganancia de $17.67 a $16.03 por cliente potencial.</p><code>abs sweep 40 50 --step 10 --cost 20</code></div>
@@ -173,7 +173,7 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
 
 <section>
   <h2>Lo que sí te dice, y lo que no</h2>
-  <p class="sub">Un simulador que promete demasiado es peor que ninguno. Esto es lo que verás y lo que no.</p>
+  <p class="sub">Qué puedes esperar del resultado y qué no.</p>
   <div class="sidebyside">
     <div class="card yes"><h3>Sí</h3><ul><li>Compara escenarios y marca el precio óptimo por ingresos y por ganancia.</li><li>Te dice cuánto cambia la respuesta si tu supuesto es otro.</li><li>Da un rango (P10 / P50 / P90), no una cifra falsamente exacta.</li><li>Te indica qué validar con clientes reales.</li></ul></div>
     <div class="card no"><h3>No</h3><ul><li>No predice ventas: lo que cuenta es tu supuesto de disposición a pagar.</li><li>No ajusta tu historial de compras.</li><li>No modela competidores que reaccionan, ni estacionalidad.</li><li>No sustituye hablar con clientes.</li></ul></div>
@@ -183,7 +183,7 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
 
 <section>
   <h2>¿Fijas la tasa de un crédito? <span class="tag">nuevo</span></h2>
-  <p class="sub">Subir la tasa no solo pierde clientes: <strong>pierde primero a los buenos pagadores</strong>. Los más riesgosos son los que toleran tasas altas, así que el riesgo de lo que colocas sube. <code>abs-credit</code> barre la tasa y marca la de mayor beneficio esperado, con pérdida por impago, tope legal y política de crédito.</p>
+  <p class="sub">Subir la tasa reduce la demanda y además cambia su composición: <strong>se van primero los buenos pagadores</strong>, porque los más riesgosos toleran tasas altas, y el riesgo de lo colocado sube. <code>abs-credit</code> barre la tasa y marca la de mayor beneficio esperado, con pérdida por impago, tope legal y política de crédito.</p>
   <div class="two">
     <img class="gif" src="credit.gif" alt="Barras de beneficio por tasa: el take-up baja y el riesgo de los créditos otorgados sube al subir la tasa" loading="lazy" width="1280" height="720">
     <pre>  rate  take-up  avg PD   interest   funding      loss      opex    profit/applicant
@@ -231,8 +231,8 @@ Spread at $4.75 (profit per potential customer): P10 $2.04 · P50 $2.10 · P90 $
 </section>
 
 <section class="final">
-  <h2>Cada mes con el precio equivocado es margen que no vuelve.</h2>
-  <p class="sub">Ensayar toma un minuto y no cuesta ventas. Equivocarte, sí.</p>
+  <h2>Ensaya el precio antes de decidirlo</h2>
+  <p class="sub">Un minuto de simulación sirve para elegir qué precios probar con clientes reales.</p>
   <div class="btns">
     <a class="cta" href="#empezar">Copiar el comando</a>
     <a class="cta ghost" href="https://github.com/AntonioCuba123/abs-abm/issues/new?title=Quiero%20probar%20abs-abm%20con%20mi%20caso&amp;body=Qu%C3%A9%20vendo%3A%0APrecio%20actual%3A%0AQu%C3%A9%20estoy%20pensando%20cambiar%3A%0A">Cuéntame tu caso en una issue</a>
@@ -271,11 +271,11 @@ function render() {
   const near = lost < 0.015 * bestP[3] * MARKET;
   let v;
   if (near) v = 'Estás en la zona del mejor precio bajo este supuesto.';
-  else if (price < bestP[0]) v = 'Vendes mucho, pero regalas margen: cada cliente te deja menos de lo que podría.';
-  else v = 'Cobras tanto que espantas clientes: pierdes más en ventas de lo que ganas en margen.';
+  else if (price < bestP[0]) v = 'Vendes mucho, pero con menos margen por cliente del que podrías tener.';
+  else v = 'El precio es alto: las ventas que pierdes superan el margen que ganas.';
   $('verdict').textContent = v;
   const bests = Object.values(DATA).map(d => d.reduce((a, p) => p[3] > a[3] ? p : a)[0]);
-  $('insight').innerHTML = 'Más ingresos: <strong>' + money(bestR[0]) + '</strong> · más ganancia: <strong>' + money(bestP[0]) + '</strong>. Con otro supuesto el mejor precio se mueve entre <strong>' + money(Math.min(...bests)) + '</strong> y <strong>' + money(Math.max(...bests)) + '</strong>: por eso la herramienta te lo muestra en vez de esconderlo.';
+  $('insight').innerHTML = 'Más ingresos: <strong>' + money(bestR[0]) + '</strong> · más ganancia: <strong>' + money(bestP[0]) + '</strong>. Con otro supuesto el mejor precio se mueve entre <strong>' + money(Math.min(...bests)) + '</strong> y <strong>' + money(Math.max(...bests)) + '</strong>: por eso la herramienta muestra esa variación y no solo un precio.';
   // chart
   const W = 640, H = 250, L = 44, R = 14, T = 14, B = 34;
   const ymax = Math.max(...pts.map(p => p[2])) * 1.12;
