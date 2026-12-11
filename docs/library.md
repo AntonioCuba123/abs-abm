@@ -1,6 +1,6 @@
 # Using abs-abm as a library
 
-Everything the command line does is available from Node.js.
+Everything the command line does is available from Node.js. Installed with `npm install abs-abm`, load it with `require('abs-abm')`; in the examples below, `./src/simulation` is the same module as seen from a clone of the repository.
 
 ## From code
 
