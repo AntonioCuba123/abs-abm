@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const REPO = path.join(__dirname, '..', '..');
 const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens, featureImpact: fimp, learnWtpScale: lwtp, runPriceExperiment: pexp } = require(path.join(REPO, 'src', 'simulation'));
+const { sweepRates } = require(path.join(REPO, 'src', 'credit'));
 const { parseWtpCsv, parseVanWestendorp } = require(path.join(REPO, 'src', 'data'));
 
 const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.expectedRevenue, profit: p.expectedProfit, be: p.breakEvenUnits, buyers: p.expectedBuyers, net: p.expectedNetProfit, pbe: p.probBreakEven }));
@@ -107,6 +108,12 @@ D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featur
   const grid = []; for (let p = 5; p <= 80; p++) grid.push(p);
   const share = f => grid.map(p => 100 * rows.filter(a => f(a, p)).length / rows.length);
   D.vw = { grid, tooCheap: share((a, p) => a[0] >= p), cheap: share((a, p) => a[1] >= p), expensive: share((a, p) => a[2] <= p), tooExpensive: share((a, p) => a[3] <= p), points: vw.points, range: vw.range, n: vw.n };
+}
+
+// Credit rate sweep with the default (illustrative) assumptions: rates 15%-60% in 5-point steps
+{
+  const r = sweepRates(0.15, 0.60, { step: 0.05, runs: 20, seed: 1 });
+  D.credit = { best: r.optimalByProfit.rate, rows: r.rows.map(x => ({ rate: Math.round(x.rate * 100), takeUp: 100 * x.takeUp, pd: 100 * x.avgPd, profit: x.profitPerApplicant })) };
 }
 
 fs.writeFileSync(process.argv[2], JSON.stringify(D));

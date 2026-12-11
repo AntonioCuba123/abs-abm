@@ -816,6 +816,27 @@ def s_learn(d, t):
         d.text((120, 566), f"${o[0]['price']}: {o[0]['buyers']} of {o[0]['total']} bought   ${o[1]['price']}: {o[1]['buyers']} of {o[1]['total']} bought", font=f_small, fill=fade(SOFT, c))
     caption(d, t, 6.0, "Illustrative results. The model learns one number and says whether the shape of your market still fits.", MUTED, y=660)
 
+def s_credit(d, t):
+    head(d, t, "Credit rate sweep", "Raise the rate: you earn more per loan, but who is left?")
+    C = D["credit"]; rows = C["rows"]; vmax = max(r["profit"] for r in rows)
+    d.text((90, 150), "rate", font=f_mono_s, fill=SOFT); d.text((230, 150), "take-up", font=f_mono_s, fill=SOFT); d.text((380, 150), "risk (PD)", font=f_mono_s, fill=SOFT)
+    d.text((560, 150), "profit per applicant", font=f_mono_s, fill=SOFT)
+    for i, r in enumerate(rows):
+        y = 185 + i * 41; a = prog(t, 0.4 + i * 0.35, 0.5)
+        if a <= 0: continue
+        isb = r["rate"] == round(C["best"] * 100)
+        d.text((90, y + 4), f"{r['rate']}%", font=f_mono_b, fill=fade(STRONG, a))
+        d.text((230, y + 6), f"{r['takeUp']:.0f}%", font=f_mono, fill=fade(MUTED, a))
+        pdcol = RED if r["pd"] > 14 else AMB if r["pd"] > 9 else MUTED
+        d.text((380, y + 6), f"{r['pd']:.1f}%" if r["takeUp"] > 0 else "-", font=f_mono, fill=fade(pdcol, a))
+        w = 430 * max(0.0, r["profit"]) / vmax
+        d.rounded_rectangle([560, y, 560 + 430, y + 32], radius=8, fill=fade((40, 40, 40), a))
+        if w > 3: d.rounded_rectangle([560, y, 560 + w, y + 32], radius=8, fill=fade(GRN if isb else (80, 84, 92), a))
+        d.text((1010, y + 4), f"${r['profit']:.0f}", font=f_mono, fill=fade(INK, a))
+        if isb and t > 4.6: put_line(d, 1110, y + 6, "◀ max profit", fade(GRN, prog(t, 4.6)), f_mono_s)
+    caption(d, t, 5.0, f"Best rate {round(C['best'] * 100)}%. Above it, fewer people borrow and the ones who stay are riskier.", MUTED, y=640)
+    caption(d, t, 5.6, "ILLUSTRATIVE assumptions (tolerance, risk, loss), not data. Calibrate with your portfolio.", AMB, y=676)
+
 def s_experiment(d, t):
     import math
     E = D["experiment"]
@@ -859,7 +880,7 @@ JOBS = {
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
     "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "impact": (8.5, s_impact), "learn": (9.0, s_learn), "experiment": (10.0, s_experiment), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
-    "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
+    "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "credit": (9.5, s_credit), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),
     "use-cases": (9.0, s_usecases), "returns": (8.0, s_returns), "model-limits": (8.0, s_assume),
