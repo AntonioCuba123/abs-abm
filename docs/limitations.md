@@ -12,7 +12,7 @@ Where the model stops. Read this before deciding anything with it.
 
 ## Credit (`abs-credit`)
 
-The credit simulator is one period and one product, and every default (tolerated rate, risk, loss given default) is an assumption, not data. It has no calibration command yet. Details: [Credit](credit.md#what-it-does-not-do).
+The credit simulator is one period and one product, and every default (tolerated rate, risk, loss given default) is an assumption, not data. `abs-credit calibrate` fits it only to aggregates by rate band, which leave some numbers unidentified, and nothing here has been validated against outcomes. Details: [Credit](credit.md#what-it-does-not-do).
 
 ## Model limitations
 
