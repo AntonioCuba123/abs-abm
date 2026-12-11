@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added (credit docs)
+- **`docs/credit-hybrid.md`: how `abs-credit` fits next to a scoring model.** What each one is for, what this tool does not do (it does not score applicants, does not predict, has no out-of-time validation), ways to combine them that are suggestions and have not been tested here, and the data that would be needed to go further. It does not claim to be better than a scoring model. `test/credit-hybrid.test.js` checks that it does not claim superiority, that its links and commands are real, and that it is reachable from the docs index.
+
+### Added (credit calibration)
+- **`abs-credit calibrate FILE.csv`: fit the loan-rate model to your portfolio from aggregates.** One row per rate band (rate, applicants, booked, defaulted within 12 months). It estimates the acceptance range, the median default probability and `rho` by maximum likelihood, with standard errors, the fit band by band and a ready-to-run command. It states what aggregates cannot identify: `--pd-sigma` and `--pd-sensitivity` are assumptions you provide, and the output shows how the median and `rho` move when you change them. Engine in `src/credit-calibrate.js`; shared normal helpers in `src/stats.js`. Includes a synthetic example file generated from known numbers. Nothing that existed changes. Guide: `docs/credit.md`; `test/calibrate.test.js` checks that known numbers are recovered and pins the guide's table.
+
 ### Changed (README)
 - **The README is now a detailed, visual tour.** It adds a contents line, an install section, "See it in action" with 19 of the existing animations and a new one for the credit stress test (`docs/credit-stress.gif`, captions in Spanish), a stress-test subsection, "Use it from code", "Use it with AI agents", the project layout and the tests. The ICP section and the command table are unchanged. The limit checked by `npm test` goes from 200 to 420 lines, and the warning emoji is gone.
 - `docs/agents.md` said the MCP server has three tools; it has four.

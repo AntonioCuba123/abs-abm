@@ -72,6 +72,40 @@ node src/credit-cli.js stress 15 70 --step 1 --funding 8 --pd 4 --lgd 0.35 --rho
 - If no rate earns money in every scenario, it says so: "no rate holds up". The least-regret rate is then not a recommendation to lend. A rate with a worst profit of 0 is only the rate nobody accepts.
 - A stress test shows how much the answer moves, not what will happen. It changes funding, risk, loss and adverse selection together; it does not model sectors, customers' revenue or defaults that move together.
 
+## Calibrate from your portfolio
+
+The sweeps above need numbers you rarely know: the highest rate applicants accept, the median default probability, and how strongly the riskiest applicants tolerate the highest rates (`--rho`). `calibrate` estimates them from **aggregates you already have**: for each rate band you really offered, how many applied, how many took the loan and how many of those defaulted within 12 months. No loan-level data.
+
+```bash
+node src/credit-cli.js calibrate examples/credit-portfolio-synthetic.csv
+```
+
+The file has one row per band: `rate` (in %), `applicants`, `booked`, `defaulted` (a header is optional, `,` or `;`). The example file is **synthetic**: it was generated from known numbers (acceptance range 12% to 45%, median default 5%, rho 0.5) with a fixed seed, to show that the method recovers them. It is not a real portfolio.
+
+On that file it prints, among other things:
+
+- The acceptance range: 12.2% - 45.1%, with a standard error of about 0.1 points.
+- The median default probability: 4.83% (true value 5%).
+- rho 0.57, with a standard error of 0.09 (true value 0.5).
+- The observed and the fitted take-up and default in every band, and the deviance, to see whether the model reproduces your bands.
+- A ready-to-run `abs-credit` command with the estimated numbers.
+
+### What aggregates can and cannot tell you
+
+- **Take-up by rate** identifies the acceptance range very well.
+- **Default by rate** identifies only two things: the average level of default and how it rises with the rate. The median, the dispersion of risk (`--pd-sigma`) and `rho` are **not separable**: different combinations reproduce the same bands equally well. So `calibrate` takes `--pd-sigma` and `--pd-sensitivity` as **assumptions you provide** and estimates the median and rho given them. It prints how much they move when you change the assumptions. On the example file (the fit stays about as good in every row):
+
+| pd-sigma | pd-sensitivity | Median PD | rho |
+|---|---|---|---|
+| 0.8 | 0 | 3.90% | 1.00 |
+| 0.8 | 0.3 | 6.69% | 0.08 |
+| 0.5 | 0.15 | 5.87% | 0.91 |
+| 1.1 | 0.15 | 3.65% | 0.43 |
+
+- Read that table before trusting a single rho. The same data give a rho anywhere between near 0 and 1 depending on assumptions the data cannot check. To pin them down you need loan-level history (default by score and by rate over time).
+- It assumes the applicants in each band are **comparable**: rates assigned at random, or the same population. If you price by risk, risky applicants get the high rates anyway, the bands are not comparable and rho is not reliable.
+- It shows a fit, not a forecast: it says the model reproduces the bands you give it, not that it predicts the next ones.
+
 ## What you are assuming, and what to verify
 
 | Assumption | Verify with |
@@ -85,9 +119,11 @@ node src/credit-cli.js stress 15 70 --step 1 --funding 8 --pd 4 --lgd 0.35 --rho
 ## What it does not do
 
 - It is **one period, one product**: no prepayment, refinancing, delinquency stages, or portfolio dynamics.
-- It **does not fit your portfolio**: unlike `abs learn` for prices, there is no calibration command yet.
+- It fits your portfolio only through **aggregates by rate band** (`calibrate`, above), which leave some numbers unidentified; there is no loan-level fit.
 - Competitors do not react, and the macro rate (central bank) is an input through `--funding`, not something the model explains.
 
 A worked case with numbers, a stress test and the limits: [vehicle loans to businesses](credit-b2b-vehicle.md).
 
 A worked stress test, one risk at a time: [which risk hurts the most](credit-stress-example.md).
+
+How it relates to a credit scoring model, and what it does not claim: [next to a scoring model](credit-hybrid.md).

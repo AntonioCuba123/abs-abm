@@ -11,6 +11,7 @@ Start with the [main README](../README.md): the five-step flow and the table "Wh
 | [Subscriptions](subscriptions.md) | Churn, lifetime value, CAC and payback |
 | [AI agents](agents.md) | Use it in plain language from Claude, Cursor, opencode and similar: MCP server and instructions for terminal agents |
 | [Credit](credit.md) | Choosing the rate of a loan: adverse selection, default loss, legal cap, credit policy |
+| [Credit: next to a scoring model](credit-hybrid.md) | What `abs-credit` is for, what it is not (it does not score applicants or predict), and how it can sit next to a scoring model |
 | [Credit stress: which risk hurts the most](credit-stress-example.md) | A worked example of `abs-credit stress`: one risk at a time, then all together, and the rate that holds up |
 | [Credit: vehicle loans to businesses](credit-b2b-vehicle.md) | A worked case with three exercises (rate, loan size and loss, stress) and what the simulator does not model |
 | [Library](library.md) | Using it from Node.js |
