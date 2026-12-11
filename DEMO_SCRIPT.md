@@ -1,4 +1,4 @@
-# Demo Video Script: abs-abm, rehearse your price before you launch (1 minute)
+# Demo Video Script: prezzio, rehearse your price before you launch (1 minute)
 
 Every command and output below is real (`--seed 1`, so you can reproduce it). The story: a $49 tool with a $20 unit cost. You believe customers would pay between $40 and $90.
 
@@ -10,7 +10,7 @@ Every command and output below is real (`--seed 1`, so you can reproduce it). Th
 **Visual:** Terminal
 **Code:**
 ```bash
-git clone https://github.com/AntonioCuba123/abs-abm && cd abs-abm
+git clone https://github.com/AntonioCuba123/prezzio && cd prezzio
 node src/cli.js 49 --wtp 40,90 --cost 20 --seed 1
 ```
 **Output (excerpt):**
@@ -63,5 +63,5 @@ node src/cli.js check 49 --buyers 31 --total 200 --wtp 40,90
 
 ## Scene 6: Conclusion (0:57-1:00)
 **Visual:** Back to the project title
-**Closing text:** "abs-abm on GitHub: github.com/AntonioCuba123/abs-abm"
+**Closing text:** "prezzio on GitHub: github.com/AntonioCuba123/prezzio"
 **Audio:** "A rehearsal, not a crystal ball: use it to pick two or three prices, then test them with real people."

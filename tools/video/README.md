@@ -10,10 +10,10 @@ Maintainer tooling; it is **not** part of the npm package and the tool itself do
 cd tools/video
 npm install                 # Remotion + React (about 250 MB; the first render also downloads a headless Chrome)
 npm run studio              # preview and scrub
-npm run render              # gather + render to out/abs-abm-es-40s.mp4
-cp out/abs-abm-es-40s.mp4 ../../site/
+npm run render              # gather + render to out/prezzio-es-40s.mp4
+cp out/prezzio-es-40s.mp4 ../../site/
 ```
 
-The subtitles (`site/abs-abm-es-40s.vtt`) are written by hand; if you change a scene, change its cue. The scene boundaries are 0-5-15-25-35-40 s.
+The subtitles (`site/prezzio-es-40s.vtt`) are written by hand; if you change a scene, change its cue. The scene boundaries are 0-5-15-25-35-40 s.
 
 Licence: Remotion has its own licence (free for individuals and small teams, paid conditions for larger companies). Check the current terms before using it commercially.

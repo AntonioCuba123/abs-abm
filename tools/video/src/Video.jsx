@@ -21,7 +21,7 @@ const Scene = ({ dur, children }) => {
   return <AbsoluteFill style={{ background: C.bg, color: C.fg, fontFamily: SANS, opacity: o }}>{children}</AbsoluteFill>;
 };
 const Kicker = ({ children }) => <div style={{ position: 'absolute', top: 34, left: 70, fontFamily: MONO, fontSize: 16, letterSpacing: '.12em', textTransform: 'uppercase', color: C.mut }}>{children}</div>;
-const Mark = () => <div style={{ position: 'absolute', bottom: 28, right: 70, fontFamily: MONO, fontSize: 16, color: '#666' }}>abs-abm</div>;
+const Mark = () => <div style={{ position: 'absolute', bottom: 28, right: 70, fontFamily: MONO, fontSize: 16, color: '#666' }}>prezzio</div>;
 const Title = ({ children, size = 40 }) => <div style={{ position: 'absolute', top: 62, left: 70, right: 70, fontSize: size, fontWeight: 700, letterSpacing: '-.02em', lineHeight: 1.12 }}>{children}</div>;
 const Foot = ({ children, f, at, color = C.mut, y = 664 }) => (
   <div style={{ position: 'absolute', left: 70, right: 70, top: y, fontSize: 21, color, opacity: prog(f, at, 18) }}>{children}</div>
@@ -69,7 +69,7 @@ const S1 = () => {
   const L = (t, at, color = C.fg) => <div style={{ opacity: prog(f, at, 20), transform: `translateY(${(1 - prog(f, at, 20)) * 18}px)`, color, marginBottom: 14 }}>{t}</div>;
   return (
     <Scene dur={LEN.s1}>
-      <Kicker>abs-abm · simulación de precios y de tasas de crédito</Kicker>
+      <Kicker>prezzio · simulación de precios y de tasas de crédito</Kicker>
       <div style={{ position: 'absolute', left: 70, right: 70, top: 210, fontSize: 58, fontWeight: 700, letterSpacing: '-.02em', lineHeight: 1.1 }}>
         {L('Un precio muy bajo cede margen.', 5)}
         {L('Uno muy alto deja sin ventas.', 40)}
@@ -96,7 +96,7 @@ const S2 = () => {
         <Card f={f} at={170} color={C.acc} label="Precio con más ganancia" value={money(p.price)} sub={`${Math.round(p.pmf)}% compran · ${money0(p.profit * 1000)} al mes`} />
       </div>
       <Foot f={f} at={215} color={C.fg} y={598}>Vender a más gente no es lo mismo que ganar más: depende del margen de cada venta.</Foot>
-      <div style={{ position: 'absolute', bottom: 28, left: 70, fontFamily: MONO, fontSize: 15, color: '#666' }}>50 corridas × 1,000 clientes simulados por precio · motor real de abs-abm</div>
+      <div style={{ position: 'absolute', bottom: 28, left: 70, fontFamily: MONO, fontSize: 15, color: '#666' }}>50 corridas × 1,000 clientes simulados por precio · motor real de prezzio</div>
     </Scene>
   );
 };
@@ -130,7 +130,7 @@ const S3 = () => {
           ))}
         </div>
       </div>
-      <Foot f={f} at={262} color={C.fg}>Por eso abs-abm muestra cuánto varía la respuesta, no solo un precio.</Foot>
+      <Foot f={f} at={262} color={C.fg}>Por eso prezzio muestra cuánto varía la respuesta, no solo un precio.</Foot>
       <Mark />
     </Scene>
   );
@@ -188,7 +188,7 @@ const S5 = () => {
       <div style={{ position: 'absolute', left: 70, right: 70, top: 330, fontSize: 28, lineHeight: 1.6 }}>
         <div style={{ opacity: prog(f, 78, 16) }}>Código abierto (MIT) · sin dependencias · Node.js</div>
         <div style={{ opacity: prog(f, 98, 16), color: C.warn }}>No es un estudio de mercado: tu supuesto de disposición a pagar manda.</div>
-        <div style={{ opacity: prog(f, 118, 16), color: C.acc, fontFamily: MONO, fontSize: 24, marginTop: 8 }}>github.com/AntonioCuba123/abs-abm</div>
+        <div style={{ opacity: prog(f, 118, 16), color: C.acc, fontFamily: MONO, fontSize: 24, marginTop: 8 }}>github.com/AntonioCuba123/prezzio</div>
       </div>
       <Mark />
     </Scene>

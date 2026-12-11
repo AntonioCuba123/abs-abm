@@ -1,4 +1,4 @@
-# Using abs-abm as a library
+# Using prezzio as a library
 
 Everything the command line does is available from Node.js.
 
