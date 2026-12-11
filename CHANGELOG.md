@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Docs
-- `docs/video/`: a 40-second promotional video in Spanish (subtitles burned in, plus the `.srt`), with a note on what it contains.
+- The npm package ships only `src/`, `examples/`, `tools/anchors/` and the CHANGELOG (about 60 kB instead of 10 MB: no animations, video or tests), and `package.json` now has `repository`, `homepage` and `bugs` so that the relative links of the README resolve. A test checks the contents of the package.
 
 ## Unreleased
 

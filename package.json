@@ -6,6 +6,20 @@
   "bin": {
     "abs": "src/cli.js"
   },
+  "files": [
+    "src/",
+    "examples/",
+    "tools/anchors/",
+    "CHANGELOG.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AntonioCuba123/abs-abm.git"
+  },
+  "homepage": "https://github.com/AntonioCuba123/abs-abm#readme",
+  "bugs": {
+    "url": "https://github.com/AntonioCuba123/abs-abm/issues"
+  },
   "scripts": {
     "test": "node test/test.js",
     "start": "node examples/price-validation.js"
