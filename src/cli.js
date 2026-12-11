@@ -27,6 +27,8 @@ Options:
   --survey gabor-granger|van-westendorp   (with --wtp-file) the file is a pricing survey, not a list of WTP answers
   --feature-weights "Feature A=3,Feature B=1"   how much each feature matters (default 1 each); coverage is weighted
   --must-have "Feature A,Feature B"   deal-breakers: whoever needs one you do not offer never buys (needs --features)
+  --tolerance-pct N                  "maybe" band as a % over each customer's WTP (15 = they hesitate up to 15% above it); replaces [tolerance]
+  --wtp-by-coverage                  value the product at WTP x coverage: covering half of what they need makes it worth half (needs --features)
   --churn R                          monthly share of customers lost (0-1): turns on the lifetime model (LTV, payback)
   --horizon MONTHS                   months counted for the lifetime value (default 12; needs --churn)
   --discount R                       monthly discount rate for the lifetime value (default 0; needs --churn)
@@ -91,7 +93,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have', '--churn', '--horizon', '--discount', '--cac', '--observed', '--prior-sd', '--visitors', '--strategies', '--epsilon', '--test-share']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have', '--tolerance-pct', '--churn', '--horizon', '--discount', '--cac', '--observed', '--prior-sd', '--visitors', '--strategies', '--epsilon', '--test-share']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -101,6 +103,8 @@ for (let i = 0; i < args.length; i++) {
     opts[a.slice(2)] = v;
   } else if (a === '--smooth') {
     opts.smooth = true;
+  } else if (a === '--wtp-by-coverage') {
+    opts['wtp-by-coverage'] = true;
   } else if (a === '-h' || a === '--help') {
     console.log(USAGE);
     process.exit(0);
@@ -122,7 +126,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have', churn: 'churn', horizon: 'horizon', discount: 'discount', cac: 'cac', observed: 'observed', priorSd: 'prior-sd', visitors: 'visitors', strategies: 'strategies', epsilon: 'epsilon', testShare: 'test-share' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have', tolerancePct: 'tolerance-pct', wtpByCoverage: 'wtp-by-coverage', churn: 'churn', horizon: 'horizon', discount: 'discount', cac: 'cac', observed: 'observed', priorSd: 'prior-sd', visitors: 'visitors', strategies: 'strategies', epsilon: 'epsilon', testShare: 'test-share' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k === 'wtpGrid') {
@@ -188,6 +192,9 @@ if (opts['must-have'] !== undefined) {
   mustHave = String(opts['must-have']).split(',').map(x => x.trim()).filter(Boolean);
   if (mustHave.length === 0) fail('--must-have needs at least one feature');
 }
+const tolerancePct = opts['tolerance-pct'] !== undefined ? num(opts['tolerance-pct'], '--tolerance-pct') : undefined;
+const coverageScalesWtp = opts['wtp-by-coverage'] ? true : undefined;
+if (coverageScalesWtp && !features) fail('--wtp-by-coverage needs --features: without declared features there is no coverage to scale by');
 if ((featureWeights || mustHave) && !features) fail('--feature-weights and --must-have need --features: without declared features they are not evaluated');
 const churn = opts.churn !== undefined ? num(opts.churn, '--churn', { exclusive: false }) : undefined;
 if (churn !== undefined && churn > 1) fail('--churn must be between 0 and 1 (monthly share of customers lost, e.g. 0.05 for 5%)');
@@ -196,7 +203,7 @@ if (horizon !== undefined && horizon > 600) fail('--horizon must be at most 600 
 const discount = opts.discount !== undefined ? num(opts.discount, '--discount', { exclusive: false }) : undefined;
 const cac = opts.cac !== undefined ? num(opts.cac, '--cac', { exclusive: false }) : undefined;
 if (churn === undefined && (horizon !== undefined || discount !== undefined || cac !== undefined)) fail('--horizon, --discount and --cac need --churn: the lifetime model starts from the monthly churn rate');
-const marketOpts = { switchingCost, incumbentShare, incumbentPrice, featureWeights, mustHave, churn, horizon, discount, cac };
+const marketOpts = { switchingCost, incumbentShare, incumbentPrice, featureWeights, mustHave, tolerancePct, coverageScalesWtp, churn, horizon, discount, cac };
 const hasSwitching = switchingCost !== undefined || incumbentShare !== undefined || incumbentPrice !== undefined;
 const MAX_AGENTS = 1000000;
 const numAgents = opts.agents !== undefined ? num(opts.agents, '--agents', { integer: true }) : 30;

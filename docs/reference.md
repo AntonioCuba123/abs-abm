@@ -60,6 +60,8 @@ Options:
   --survey gabor-granger|van-westendorp   (with --wtp-file) the file is a pricing survey, not a list of WTP answers
   --feature-weights "Feature A=3,Feature B=1"   how much each feature matters (default 1 each); coverage is weighted
   --must-have "Feature A,Feature B"   deal-breakers: whoever needs one you do not offer never buys (needs --features)
+  --tolerance-pct N                  "maybe" band as a % over each customer's WTP (15 = they hesitate up to 15% above it); replaces [tolerance]
+  --wtp-by-coverage                  value the product at WTP x coverage: covering half of what they need makes it worth half (needs --features)
   --churn R                          monthly share of customers lost (0-1): turns on the lifetime model (LTV, payback)
   --horizon MONTHS                   months counted for the lifetime value (default 12; needs --churn)
   --discount R                       monthly discount rate for the lifetime value (default 0; needs --churn)

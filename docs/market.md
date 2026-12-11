@@ -147,6 +147,9 @@ Must-have: Feature D (NOT offered)
 - Weights also feed the Quality Score. Without the options, results are identical to before.
 - Names must be features that exist in the market (the five built-in ones, your persona's or segments' `featuresNeeded`, or the ones you offer); a typo is an error, not a silent zero.
 - It works in every command (price, `--runs`, `sweep`, `--wtp-grid`, `check`) and in `--config` (`"featureWeights": { "Feature A": 3 }`, `"mustHave": ["Feature A"]`). In code: `runAbsSimulation({ featuresOffered, featureWeights, mustHave, ... })`.
+- **Two optional decision rules** (both off by default; without them nothing changes):
+  - `--wtp-by-coverage` (`coverageScalesWtp: true`): the product is worth `WTP x coverage` to each customer, so covering half of what they need makes it worth half. Without it, coverage only has to reach the minimum (50%) and then price decides. It needs `--features`. In the example above (WTP $40-$120, four features needed, price $80): 4 of 4 covered gives 50.4%, 3 of 4 gives 16.4% and 2 of 4 gives 0%; without the flag, 2, 3 and 4 of 4 all give 50.4%.
+  - `--tolerance-pct N` (`tolerancePct: N`): the "maybe" band as a percentage over each customer's WTP, instead of the dollar `[tolerance]`. At price $130 over a WTP of $40-$120, `--tolerance-pct 30` marks as "maybe" the customers who would pay at least $100 (about a quarter of the market). It does not change who buys, only who falls in "maybe" and who in "no-buy".
 - Weights and deal-breakers are **your assumption** about what customers value. If you can ask them (which feature would make you not buy?), put that in; otherwise it is another thing to verify.
 
 ## Which feature to build next (`abs impact`)
