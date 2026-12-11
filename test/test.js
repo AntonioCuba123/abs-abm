@@ -1201,6 +1201,18 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(failsX('experiment', '30', '80', '--visitors', '5').includes('invalid visitors'));
 }
 
+// ---- The npm package ships the tool, not the animations, the video or the tests ----
+{
+  const { spawnSync } = require('child_process');
+  const r = spawnSync('npm pack --dry-run --json --ignore-scripts', { cwd: require('path').join(__dirname, '..'), encoding: 'utf8', shell: true });
+  assert.strictEqual(r.status, 0, r.stderr);
+  const pack = JSON.parse(r.stdout)[0];
+  const names = pack.files.map(f => f.path);
+  for (const must of ['src/cli.js', 'src/simulation.js', 'src/data.js', 'package.json', 'README.md', 'tools/anchors/anchors.js', 'CHANGELOG.md']) assert.ok(names.includes(must), `the package must include ${must}`);
+  assert.ok(names.every(n => !/^(docs|test|tools\/gifs)\//.test(n) && !/\.(gif|mp4)$/.test(n)), 'the package must not include docs/, test/, tools/gifs or media files');
+  assert.ok(pack.size < 300 * 1024, `the package is too big: ${pack.size} bytes`);
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

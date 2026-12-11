@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Docs
+- The npm package ships only `src/`, `examples/`, `tools/anchors/` and the CHANGELOG (about 60 kB instead of 10 MB: no animations, video or tests), and `package.json` now has `repository`, `homepage` and `bugs` so that the relative links of the README resolve. A test checks the contents of the package.
+
+## Unreleased
+
+### Docs
 - Animation for `abs experiment` (`docs/experiment.gif`, scene `experiment` in `tools/gifs`), drawn from the real numbers of the engine.
 
 ## 2.11.0
