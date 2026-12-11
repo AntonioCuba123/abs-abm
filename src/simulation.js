@@ -935,6 +935,149 @@ function scaleWtpAssumption(config, k) {
   return c;
 }
 
+/** Log-factorials 0..n, for exact binomial probabilities. */
+function logFactorials(n) {
+  const lf = new Float64Array(n + 1);
+  for (let i = 2; i <= n; i++) lf[i] = lf[i - 1] + Math.log(i);
+  return lf;
+}
+
+/** Weighted quantile of ascending `values` with matching `weights` (summing to 1): first value whose cumulative weight reaches q. */
+function weightedQuantile(values, weights, q) {
+  let cum = 0;
+  for (let i = 0; i < values.length; i++) { cum += weights[i]; if (cum >= q - 1e-12) return values[i]; }
+  return values[values.length - 1];
+}
+
+/**
+ * Bayesian learning of the WTP scale from observed conversions. Your WTP assumption (range, distribution,
+ * segments or survey samples) is the best guess; the unknown is a single multiplier `k` on every willingness to
+ * pay (k = 1 is your assumption as written). The prior on log k is normal centred on 0 (k = 1) with standard
+ * deviation `priorSd`; each observation ("at `price`, `buyers` of `total` bought") updates it through the
+ * binomial likelihood of the simulated buy rate at that price. Also tells you whether the shape of the assumed
+ * distribution fits the data (posterior predictive check) and, with `predictPrices`, what the posterior implies
+ * for other prices: credible bands for the share of buyers and for revenue (or profit), and the probability
+ * that each price is the best one.
+ *
+ * @param {object} options - Same market options as runAbsSimulation (WTP assumption, features, switching...), plus:
+ * @param {{price: number, buyers: number, total: number}[]} options.observations - 1 to 20 real results
+ * @param {number} [options.priorSd=0.5] - Prior standard deviation of log k (0.5: 95% of the prior mass between x0.37 and x2.7)
+ * @param {number[]} [options.predictPrices] - Prices to predict (up to 40)
+ * @param {number} [options.unitCost] - With predictPrices: rank by profit instead of revenue
+ * @param {number} [options.seed=1] - Seed of the simulated customers (the same population at every k and price)
+ * @param {number} [options.simAgents=8000] - Simulated customers per evaluation (500-100000)
+ * @returns {object} { observations, prior, posterior: {scale, grid}, fit, edge, predictions?, best? }
+ */
+function learnWtpScale(options = {}) {
+  const { observations, priorSd = 0.5, predictPrices, unitCost, seed = 1, simAgents = 8000, numAgents: _n, price: _p, ...sim } = options;
+  if (!Array.isArray(observations) || observations.length < 1 || observations.length > 20) throw new RangeError('observations must be a list of 1 to 20 results {price, buyers, total}');
+  const obs = observations.map((o, i) => {
+    if (!o || typeof o !== 'object') throw new RangeError(`observation ${i + 1} must be {price, buyers, total}`);
+    const { price, buyers, total } = o;
+    if (!Number.isFinite(price) || price <= 0) throw new RangeError(`observation ${i + 1}: invalid price ${price}. Must be a number greater than 0`);
+    if (!Number.isInteger(total) || total < 1 || total > MAX_OBSERVED_TOTAL) throw new RangeError(`observation ${i + 1}: invalid total ${total}. Must be an integer between 1 and ${MAX_OBSERVED_TOTAL}`);
+    if (!Number.isInteger(buyers) || buyers < 0 || buyers > total) throw new RangeError(`observation ${i + 1}: invalid buyers ${buyers}. Must be an integer between 0 and total (${total})`);
+    return { price, buyers, total };
+  });
+  if (!Number.isFinite(priorSd) || priorSd <= 0 || priorSd > 5) throw new RangeError(`invalid priorSd: ${priorSd}. Must be a number between 0 and 5 (standard deviation of log k)`);
+  if (!Number.isInteger(simAgents) || simAgents < 500 || simAgents > 100000) throw new RangeError(`invalid simAgents: ${simAgents}. Must be an integer between 500 and 100000`);
+  if (!Number.isInteger(seed)) throw new RangeError(`invalid seed: ${seed}. Must be an integer`);
+  if (predictPrices !== undefined && (!Array.isArray(predictPrices) || predictPrices.length < 1 || predictPrices.length > 40 || predictPrices.some(x => !Number.isFinite(x) || x <= 0))) {
+    throw new RangeError('predictPrices must be a list of 1 to 40 prices greater than 0');
+  }
+  if (unitCost !== undefined && (!Number.isFinite(unitCost) || unitCost < 0)) throw new RangeError(`invalid unitCost: ${unitCost}. Must be a number >= 0`);
+
+  // simulated buy rate at a WTP scale k and a price, smoothed away from 0 and 1; the same customers at every k and price
+  const cache = new Map();
+  const rate = (k, price, n) => {
+    const key = `${k}|${price}|${n}`;
+    if (!cache.has(key)) cache.set(key, (runAbsSimulation({ ...scaleWtpAssumption(sim, k), price, numAgents: n, seed, agentDetailLimit: 0 }).buyCount + 0.5) / (n + 1));
+    return cache.get(key);
+  };
+  const maxTotal = Math.max(...obs.map(o => o.total));
+  const lf = logFactorials(maxTotal);
+  const logPmf = (n, c, q) => lf[n] - lf[c] - lf[n - c] + c * Math.log(q) + (n - c) * Math.log(1 - q);
+
+  const posteriorOn = logks => {
+    const logw = logks.map(lk => {
+      let ll = -0.5 * (lk / priorSd) ** 2;
+      for (const o of obs) ll += logPmf(o.total, o.buyers, rate(Math.exp(lk), o.price, simAgents));
+      return ll;
+    });
+    const top = Math.max(...logw), w = logw.map(x => Math.exp(x - top)), sum = w.reduce((a, b) => a + b, 0);
+    return w.map(x => x / sum);
+  };
+  const linspace = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+  const LO = Math.log(0.02), HI = Math.log(50);
+  // stage 1: a coarse grid over x0.1 - x10; stage 2: a fine grid around where the posterior mass is
+  const coarse = linspace(Math.log(0.1), Math.log(10), 61);
+  const w1 = posteriorOn(coarse);
+  const m1 = coarse.reduce((a, x, i) => a + x * w1[i], 0);
+  const sd1 = Math.sqrt(coarse.reduce((a, x, i) => a + (x - m1) ** 2 * w1[i], 0));
+  const edge = w1[0] > 0.01 || w1[w1.length - 1] > 0.01;
+  const half = Math.max(4 * sd1, 0.05);
+  const logks = linspace(Math.max(LO, m1 - half), Math.min(HI, m1 + half), 61);
+  const w = posteriorOn(logks);
+  const ks = logks.map(Math.exp);
+
+  const mean = ks.reduce((a, k, i) => a + k * w[i], 0);
+  const q = p => weightedQuantile(ks, w, p);
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const scale = { mean: r3(mean), median: r3(q(0.5)), low: r3(q(0.025)), high: r3(q(0.975)) };
+  const posterior = { scale, grid: { k: ks.map(r3), weight: w.map(x => Math.round(x * 1e6) / 1e6) } };
+  const prior = { logSd: priorSd, scaleLow: r3(Math.exp(-1.96 * priorSd)), scaleHigh: r3(Math.exp(1.96 * priorSd)) };
+  const base = sim.wtpSamples === undefined && sim.wtpDistribution !== 'segmented' ? (sim.wtpRange || sim.persona?.wtpRange || DEFAULT_WTP_RANGE) : null;
+  if (base) posterior.wtpRange = { assumed: base, median: base.map(v => round2(v * scale.median)), low: base.map(v => round2(v * scale.low)), high: base.map(v => round2(v * scale.high)) };
+
+  // posterior predictive check per observation: where does the real count sit among the counts the posterior would produce?
+  const fit = obs.map(o => {
+    const pmf = new Float64Array(o.total + 1);
+    ks.forEach((k, i) => { const qq = rate(k, o.price, simAgents); for (let c = 0; c <= o.total; c++) pmf[c] += w[i] * Math.exp(logPmf(o.total, c, qq)); });
+    let cum = 0, below = 0, atMost = 0, lo = null, hi = null, meanRate = 0;
+    for (let c = 0; c <= o.total; c++) {
+      if (c < o.buyers) below += pmf[c];
+      cum += pmf[c];
+      if (c <= o.buyers) atMost += pmf[c];
+      if (lo === null && cum >= 0.025) lo = c;
+      if (hi === null && cum >= 0.975) hi = c;
+      meanRate += c * pmf[c];
+    }
+    const atLeast = 1 - below;
+    const pValue = Math.min(1, 2 * Math.min(atMost, atLeast));
+    return { price: o.price, buyers: o.buyers, total: o.total, observed: Math.round(o.buyers / o.total * 10000) / 100,
+      predicted: { mean: Math.round(meanRate / o.total * 10000) / 100, low: Math.round(lo / o.total * 10000) / 100, high: Math.round(hi / o.total * 10000) / 100 },
+      pValue: Math.round(pValue * 1000) / 1000, misfit: pValue < 0.05 };
+  });
+
+  const out = { observations: obs, prior, posterior, fit, edge };
+  if (predictPrices) {
+    const prices = [...predictPrices].sort((a, b) => a - b);
+    const margin = p => p - (unitCost ?? 0);
+    const metric = unitCost !== undefined ? 'profit' : 'revenue';
+    const table = prices.map(p => ks.map(k => rate(k, p, simAgents)));
+    const bestCount = new Array(prices.length).fill(0);
+    ks.forEach((_, j) => {
+      let bi = 0;
+      for (let i = 1; i < prices.length; i++) if (margin(prices[i]) * table[i][j] > margin(prices[bi]) * table[bi][j] + 1e-12) bi = i;
+      bestCount[bi] += w[j];
+    });
+    out.predictions = prices.map((p, i) => {
+      const band = vals => {
+        const order = vals.map((v, j) => [v, w[j]]).sort((a, b) => a[0] - b[0]);
+        const v = order.map(x => x[0]), ww = order.map(x => x[1]);
+        return { mean: vals.reduce((a, x, j) => a + x * w[j], 0), low: weightedQuantile(v, ww, 0.025), high: weightedQuantile(v, ww, 0.975) };
+      };
+      const pmf = band(table[i].map(x => x * 100)), val = band(table[i].map(x => x * margin(p)));
+      return { price: p, pmfScore: { mean: round2(pmf.mean), low: round2(pmf.low), high: round2(pmf.high) },
+        expected: { mean: sig(val.mean), low: sig(val.low), high: sig(val.high) }, probBest: Math.round(bestCount[i] * 1000) / 1000 };
+    });
+    const top = out.predictions.reduce((b, x) => (x.expected.mean > b.expected.mean ? x : b), out.predictions[0]);
+    out.metric = metric;
+    out.best = { price: top.price, expected: top.expected.mean, probBest: top.probBest };
+  }
+  return out;
+}
+
 /**
  * Does the simulation agree with what really happened? You sold to `buyers` of the `total` people who
  * were actually offered `price`. This simulates many cohorts of that same size under your WTP
@@ -1054,4 +1197,4 @@ function sensitivitySweep(options = {}) {
   };
 }
 
-module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, checkObserved, scaleWtpAssumption, computeEconomics, computeLifetime, summarizeWtp, UserAgent, createRng, shuffle };
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, learnWtpScale, checkObserved, scaleWtpAssumption, computeEconomics, computeLifetime, summarizeWtp, UserAgent, createRng, shuffle };

@@ -209,6 +209,61 @@ Simulated: 61.8% on average; 200 cohorts of 200 people range 58.0%–66.5% (P10�
 - Use people who really saw the offer as `--total`. The simulator only counts "can afford it and gets the features"; real conversion also loses people to traffic quality, trust and timing, so a mismatch is a reason to look, not proof that the WTP is wrong.
 - In code: `checkObserved({ price, buyers, total, wtpRange, ... })` returns `observed`, `simulated`, `percentile`, `pValue`, `verdict`, `direction` and `calibration`. `--format json|csv` give every number.
 
+## Learn from real results (`abs learn`)
+
+![The prior over the WTP scale is wide; two real results narrow it to a small interval](learn.gif)
+
+`abs check` tells you whether the simulation agrees with one real conversion. `abs learn` goes one step further: it uses **one or several** real results to correct your WTP assumption, says how sure it is, and predicts the other prices.
+
+The unknown is a single number: a **multiplier on every willingness to pay** (×1 is your assumption as written, ×1.4 means customers value it 40% more). Your assumption is the prior: a normal curve on the log of that multiplier, centred on ×1, with `--prior-sd` as its width (default 0.5, about ×0.4 to ×2.7 with 95% probability). Each real result — `PRICE:BUYERS/TOTAL` — updates it through the binomial likelihood of the simulated buy rate at that price.
+
+```bash
+node src/cli.js learn 30 100 --step 10 --wtp 30,80 --cost 10 --seed 1 \
+  --observed "49:184/200,69:116/200"
+```
+
+(Illustrative results, generated from a market whose WTP is really 1.4 times the assumed range.)
+
+```
+Learning the WTP scale from 2 observations: $49: 184/200 · $69: 116/200
+Prior:     WTP ×1.00 (95% range ×0.38–×2.66; --prior-sd 0.5)
+Posterior: WTP ×1.39 (95% credible interval ×1.33–×1.45)
+  your WTP range $30–$80 becomes about $41.64–$111.04 (95%: $39.78–$106.08 to $43.62–$116.32)
+Fit (what the model, after learning, says about each real result):
+  $49: observed 92.0% · model 89.9% (95% 84.5%–94.5%)  ✔ consistent
+  $69: observed 58.0% · model 61.0% (95% 52.5%–69.0%)  ✔ consistent
+Prediction (profit per potential customer, 95% credible interval):
+     Price   Buyers  95% interval      Profit  95% interval           P(best)
+    $30.00   100.0%  100–100%          $20.00  $20.00 – $20.00           0%
+    $40.00   100.0%  100–100%          $29.99  $29.92 – $30.00           0%
+    $50.00    88.5%  85–92%            $35.42  $34.03 – $36.61           0%
+    $60.00    74.3%  70–78%            $37.13  $35.12 – $39.07         100% ◀
+    $70.00    59.5%  55–64%            $35.69  $32.94 – $38.60           0%
+    $80.00    45.2%  40–51%            $31.65  $28.03 – $35.45           0%
+    $90.00    31.0%  25–37%            $24.83  $19.80 – $29.74           0%
+   $100.00    16.4%  9–23%             $14.80  $8.49 – $20.78            0%
+Best tested price by expected profit: $60.00 (it is the best one in 100% of the posterior). Only the tested prices are known.
+This learns one number (how far WTP is from your assumption) and keeps the rest of your market as written.
+```
+
+How to read it:
+- **Posterior**: the learned multiplier with its 95% credible interval, and what that does to your `--wtp` range. More people and more prices narrow it; with a handful of people it stays close to your prior.
+- **Fit**: for each real result, what the model says after learning. `✘ does not fit` means that **the shape** of your assumed WTP distribution contradicts the data at that price: one multiplier cannot fix it, so revisit `--wtp` / `--distribution`. A single price cannot test the shape; add results at other prices.
+- **Prediction** (with `MIN MAX`): share of buyers and revenue (profit with `--cost`) per price with credible intervals, and the probability that each price is the best one. Only the tested prices are known.
+- If the data push the multiplier to the edge of what is explored (×0.1 to ×10), it warns that your assumption is far from what happened.
+
+With one price you get the multiplier but no shape test:
+
+```
+Learning the WTP scale from 1 observation: $49: 31/200
+Prior:     WTP ×1.00 (95% range ×0.38–×2.66; --prior-sd 0.5)
+Posterior: WTP ×0.68 (95% credible interval ×0.66–×0.70)
+  your WTP range $30–$80 becomes about $20.34–$54.24 (95%: $19.74–$52.64 to $21.09–$56.24)
+```
+
+- Also `--format json|csv`, `--agents N` (simulated customers per evaluation, 500 to 100000, default 8000), and in `--config`: `"observed": [{"price": 49, "buyers": 184, "total": 200}]` and `"priorSd": 0.5`. In code: `learnWtpScale({ observations, priorSd, predictPrices, ... })`.
+- It learns **one number** and keeps the rest of your market (features, segments, switching cost) as written. The prior is your uncertainty about the assumption, not a fact: tighten it only if you have a reason.
+
 ## Anchors from shelf prices (`tools/anchors`)
 
 Observed shelf prices (say, an export from a price tracker) can anchor two of your assumptions. `tools/anchors/anchors.js` reads a JSON or CSV file offline (no network, no dependencies), keeps the comparable products, normalizes them to a price per 100 g, per 100 ml or per item, and writes an `abs --config` file:

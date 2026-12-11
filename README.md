@@ -38,7 +38,7 @@ The **PMF Score** is the share of agents who buy. Multiply by the price and you 
 1. **Rehearse a price.** Say how much you think customers pay: `abs 49 --wtp 30,80`.
 2. **Find the best price.** `abs sweep 20 100 --cost 20` draws the price curve and marks the optimum by revenue and by profit. → [Pricing](docs/pricing.md)
 3. **Test your assumption.** `abs sweep 20 100 --cost 20 --wtp-grid "20,70;30,80;40,100"` shows which price survives if the WTP range is wrong. → [Calibration](docs/calibration.md)
-4. **Bring evidence.** Replace the assumption with survey answers (`--wtp-file`, `abs survey`) and compare the model with a real conversion (`abs check`). → [Calibration](docs/calibration.md)
+4. **Bring evidence.** Replace the assumption with survey answers (`--wtp-file`, `abs survey`) and compare the model with a real conversion (`abs check`), or learn from real results how far your assumption is off (`abs learn`). → [Calibration](docs/calibration.md)
 5. **Decide, then verify.** Use the simulator to pick two or three prices, and test those with real customers.
 
 When the market is less simple: skewed WTP and segments, a competitor your customers use today, features that matter more or less, or a subscription with churn. → [The market](docs/market.md) · [Subscriptions](docs/subscriptions.md)
@@ -54,6 +54,7 @@ When the market is less simple: skewed WTP and segments, a competitor your custo
 | Which price survives a wrong assumption? | `abs sweep … --wtp-grid "…"` | [Calibration](docs/calibration.md) |
 | What do my survey answers say? | `abs sweep … --wtp-file answers.csv`, `abs survey …` | [Calibration](docs/calibration.md) |
 | Does the model agree with what really happened? | `abs check 49 --buyers 31 --total 200` | [Calibration](docs/calibration.md) |
+| What do real results say about WTP and the best price? | `abs learn 30 100 --observed "49:31/200,59:22/190"` | [Calibration](docs/calibration.md) |
 | Which feature should I build next? | `abs impact 40 --features "A,B"` | [The market](docs/market.md) |
 | What if customers use an alternative today? | `abs 49 --switching-cost 20 --incumbent-share 0.6` | [The market](docs/market.md) |
 | What is a subscriber worth? | `abs 29 --cost 6 --churn 0.05 --cac 80` | [Subscriptions](docs/subscriptions.md) |
@@ -64,7 +65,7 @@ Every option: [Reference](docs/reference.md) or `abs --help`. For each command, 
 ## What it does not do
 
 - It **does not predict sales**: it compares scenarios with each other, and the answer depends on your assumption about willingness to pay.
-- It **does not learn from purchase history**; it can be calibrated with surveys and compared with one real conversion.
+- It **does not fit purchase history**; it can be calibrated with surveys and learn one correction to your WTP assumption from real results (`abs learn`).
 - It **does not model** competitors that react, seasonality, capacity limits, or churn that changes with price.
 
 More in [Limitations](docs/limitations.md).

@@ -4,12 +4,13 @@
 //   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
 const path = require('path');
-const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, checkObserved, summarizeWtp } = require('./simulation');
+const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, learnWtpScale, checkObserved, summarizeWtp } = require('./simulation');
 const { parseWtpCsv, parseGaborGranger, parseVanWestendorp } = require('./data');
 
 const USAGE = `Usage:
   abs check <price> --buyers N --total M     does the simulation agree with what really happened?
   abs impact <price> --features "A,B"        which feature would add (or lose) the most buyers?
+  abs learn [min max] --observed "49:31/200"   learn how much customers really pay from real results (Bayesian)
   abs <price> [tolerance] [options]               Evaluate one price
   abs sweep <min> <max> [--step N] [--runs N]     Sweep a price range and mark the optimum
 
@@ -29,6 +30,8 @@ Options:
   --horizon MONTHS                   months counted for the lifetime value (default 12; needs --churn)
   --discount R                       monthly discount rate for the lifetime value (default 0; needs --churn)
   --cac N                            acquisition cost per buyer: adds LTV/CAC and the payback period (needs --churn)
+  --observed "P:BUYERS/TOTAL,..."    (learn) real results: at price P, BUYERS of TOTAL people bought
+  --prior-sd S                       (learn) how unsure you are about your WTP assumption: standard deviation of its log (default 0.5)
   --switching-cost N                 cost for someone who uses an alternative today to move to yours (adds to the price they face)
   --incumbent-share S                fraction (0-1) who use an alternative today (default 1 once --switching-cost is set)
   --incumbent-price N                what they stop paying for the alternative if they switch (lowers the price they face)
@@ -59,6 +62,7 @@ Examples:
   abs sweep 20 80 --wtp-file gg.csv --survey gabor-granger --cost 5   # simulate from a Gabor-Granger survey
   abs 29 --cost 6 --churn 0.05 --cac 80 --market-size 5000 --fixed-cost 20000   # subscription: LTV, payback, net profit over 12 months
   abs 49 --switching-cost 20 --incumbent-share 0.6   # 60% use an alternative and pay $20 to switch
+  abs learn 30 100 --wtp 30,80 --observed "49:184/200,69:116/200" --cost 10   # what do real results say about demand and the best price?
   abs impact 40 --features "Feature A,Feature B" --wtp 30,80   # rank every feature by the buyers it would add or remove
   abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file`;
 
@@ -82,7 +86,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have', '--churn', '--horizon', '--discount', '--cac']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have', '--churn', '--horizon', '--discount', '--cac', '--observed', '--prior-sd']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -113,7 +117,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have', churn: 'churn', horizon: 'horizon', discount: 'discount', cac: 'cac' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have', churn: 'churn', horizon: 'horizon', discount: 'discount', cac: 'cac', observed: 'observed', priorSd: 'prior-sd' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k === 'wtpGrid') {
@@ -124,6 +128,10 @@ if (opts.config !== undefined) {
     if (k.startsWith('_') || k === 'price' || k === 'tolerance' || k === 'sweep') continue; // keys starting with _ are notes
     if (!(k in KEYS)) fail(`${opts.config}: unknown key "${k}". Allowed: price, tolerance, sweep, segments, wtpGrid, ${Object.keys(KEYS).join(', ')}`);
     const flag = KEYS[k];
+    if (k === 'observed' && Array.isArray(v) && v.every(o => o && typeof o === 'object')) {
+      if (opts[flag] === undefined) opts[flag] = v.map(o => `${o.price}:${o.buyers}/${o.total}`).join(',');
+      continue;
+    }
     if (k === 'featureWeights' && v !== null && typeof v === 'object' && !Array.isArray(v)) {
       if (opts[flag] === undefined) opts[flag] = Object.entries(v).map(([n, w]) => `${n}=${w}`).join(',');
       continue;
@@ -361,6 +369,49 @@ function printImpact(r) {
   notes.forEach(n => console.log(n));
 }
 
+function printLearn(r) {
+  const notes = [];
+  const sc = r.posterior.scale;
+  if (r.observations.length === 1) notes.push('With a single price the shape of the WTP distribution cannot be tested: add results at other prices.');
+  if (r.edge) notes.push('⚠ The data push the WTP scale to the edge of what is explored (x0.1 to x10): your assumption is far from what happened. Revisit --wtp.');
+  const bad = r.fit.filter(f => f.misfit);
+  if (bad.length) notes.push(`⚠ The shape of the assumed WTP distribution does not fit ${bad.map(f => '$' + f.price).join(', ')}: a single scale cannot fix it. Revisit --wtp / --distribution, or the observations.`);
+  if (r.observations.reduce((a, o) => a + o.total, 0) < 100) notes.push('⚠ Fewer than 100 people in total: the posterior is mostly your prior.');
+  if (format === 'json') { console.log(JSON.stringify({ ...r, wtp: wtpInfo, notes }, null, 2)); notes.forEach(n => console.error(n)); return; }
+  if (format === 'csv') {
+    if (r.predictions) {
+      console.log(['price', 'pmf_mean', 'pmf_low', 'pmf_high', `${r.metric}_mean`, `${r.metric}_low`, `${r.metric}_high`, 'prob_best'].join(','));
+      for (const p of r.predictions) console.log([p.price, p.pmfScore.mean, p.pmfScore.low, p.pmfScore.high, p.expected.mean, p.expected.low, p.expected.high, p.probBest].map(csvCell).join(','));
+    } else {
+      console.log(['price', 'buyers', 'total', 'observed', 'predicted_mean', 'predicted_low', 'predicted_high', 'p_value', 'misfit'].join(','));
+      for (const f of r.fit) console.log([f.price, f.buyers, f.total, f.observed, f.predicted.mean, f.predicted.low, f.predicted.high, f.pValue, f.misfit].map(csvCell).join(','));
+    }
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  const x = v => '×' + (v >= 10 ? v.toFixed(1) : v.toFixed(2));
+  console.log(`Learning the WTP scale from ${r.observations.length} observation${r.observations.length === 1 ? '' : 's'}: ${r.observations.map(o => `$${o.price}: ${o.buyers}/${o.total}`).join(' · ')}`);
+  console.log(`Prior:     WTP ${x(1)} (95% range ${x(r.prior.scaleLow)}–${x(r.prior.scaleHigh)}; --prior-sd ${r.prior.logSd})`);
+  console.log(`Posterior: WTP ${x(sc.median)} (95% credible interval ${x(sc.low)}–${x(sc.high)})`);
+  const wr = r.posterior.wtpRange;
+  if (wr) console.log(`  your WTP range $${wr.assumed[0]}–$${wr.assumed[1]} becomes about $${wr.median[0]}–$${wr.median[1]} (95%: $${wr.low[0]}–$${wr.low[1]} to $${wr.high[0]}–$${wr.high[1]})`);
+  console.log('Fit (what the model, after learning, says about each real result):');
+  for (const f of r.fit) console.log(`  $${f.price}: observed ${pct(f.observed)} · model ${pct(f.predicted.mean)} (95% ${pct(f.predicted.low)}–${pct(f.predicted.high)})  ${f.misfit ? '✘ does not fit' : '✔ consistent'}`);
+  if (r.predictions) {
+    const unit = r.metric;
+    console.log(`Prediction (${unit} per potential customer, 95% credible interval):`);
+    console.log(`  ${'Price'.padStart(8)}  ${'Buyers'.padStart(7)}  ${'95% interval'.padEnd(13)}  ${(unit[0].toUpperCase() + unit.slice(1)).padStart(9)}  ${'95% interval'.padEnd(21)}  P(best)`);
+    for (const p of r.predictions) {
+      console.log(`  ${money(p.price).padStart(8)}  ${pct(p.pmfScore.mean).padStart(7)}  ${(p.pmfScore.low.toFixed(0) + '–' + p.pmfScore.high.toFixed(0) + '%').padEnd(13)}  ${money(p.expected.mean).padStart(9)}  ${(money(p.expected.low) + ' – ' + money(p.expected.high)).padEnd(21)}  ${(Math.round(p.probBest * 100) + '%').padStart(5)}${p.price === r.best.price ? ' ◀' : ''}`);
+    }
+    console.log(`Best tested price by expected ${unit}: ${money(r.best.price)} (it is the best one in ${Math.round(r.best.probBest * 100)}% of the posterior). Only the tested prices are known.`);
+  } else {
+    console.log('Add a price range to predict other prices: abs learn MIN MAX --observed "..."');
+  }
+  notes.forEach(n => console.log(n));
+  console.log('This learns one number (how far WTP is from your assumption) and keeps the rest of your market as written.');
+}
+
 function printCheck(c) {
   const { simulated: sim, observed: obs, calibration: cal } = c;
   const { rates, ...simOut } = sim;
@@ -509,6 +560,36 @@ function main() {
       fail(e.message);
     }
     printImpact(imp);
+    return;
+  }
+
+  // ---- Subcommand: learn (Bayesian update of the WTP scale from real results) ----
+  if (positional[0] === 'learn') {
+    if (positional.length !== 1 && positional.length !== 3) fail('learn needs --observed and, to predict other prices, <min> <max> (e.g. abs learn 30 100 --observed "49:31/200")');
+    if (opts.observed === undefined) fail('learn needs --observed "PRICE:BUYERS/TOTAL,..." (e.g. --observed "49:31/200,59:22/190")');
+    const observations = String(opts.observed).split(',').map(x => x.trim()).filter(Boolean).map(item => {
+      const m = /^(\d+(?:\.\d+)?):(\d+)\/(\d+)$/.exec(item);
+      if (!m) fail(`--observed: "${item}" is not PRICE:BUYERS/TOTAL (e.g. "49:31/200")`);
+      return { price: Number(m[1]), buyers: Number(m[2]), total: Number(m[3]) };
+    });
+    const priorSd = opts['prior-sd'] !== undefined ? num(opts['prior-sd'], '--prior-sd') : undefined;
+    let predictPrices;
+    if (positional.length === 3) {
+      const lo = num(positional[1], '<min>'), hi = num(positional[2], '<max>');
+      if (hi <= lo) fail('<max> must be greater than <min>');
+      const st = opts.step !== undefined ? num(opts.step, '--step') : (hi - lo) / 10;
+      const count = Math.floor((hi - lo) / st + 1e-9) + 1;
+      if (count > 40) fail(`learn predicts at most 40 prices (got ${count}): increase --step`);
+      predictPrices = Array.from({ length: count }, (_, i) => Number((lo + i * st).toFixed(6)));
+    }
+    if (opts.agents !== undefined && (numAgents < 500 || numAgents > 100000)) fail('--agents for learn is the number of simulated customers per evaluation: between 500 and 100000 (default 8000)');
+    let res;
+    try {
+      res = learnWtpScale({ observations, priorSd, predictPrices, unitCost, seed, simAgents: opts.agents !== undefined ? numAgents : undefined, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments, ...marketOpts });
+    } catch (e) {
+      fail(e.message);
+    }
+    printLearn(res);
     return;
   }
 
@@ -756,7 +837,7 @@ if (r.segmentBreakdown) { console.log('By segment:'); r.segmentBreakdown.forEach
 
 // One line on stderr (stdout and json/csv data stay untouched): what to verify with real people.
 function verifyTip() {
-  if (positional[0] === 'check' || positional[0] === 'survey' || process.env.ABS_NO_TIPS) return;
+  if (positional[0] === 'check' || positional[0] === 'survey' || positional[0] === 'learn' || process.env.ABS_NO_TIPS) return;
   if (wtpInfo) {
     console.error('Tip: this market comes from survey answers; after a real run, `abs check <price> --buyers N --total M` tells you whether people behaved like the survey said.');
   } else if (!wtpRange && !segments && !wtpDistribution && !opts['wtp-grid']) {
