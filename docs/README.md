@@ -9,6 +9,7 @@ Start with the [main README](../README.md): the five-step flow and the table "Wh
 | [Calibration](calibration.md) | The WTP assumption, sensitivity grid, survey answers, Gabor-Granger and Van Westendorp, checking against a real conversion, learning from real results (Bayesian), shelf prices as anchors |
 | [The market](market.md) | Skewed WTP and segments, competition as a switching cost, features, weights and must-haves, feature impact |
 | [Subscriptions](subscriptions.md) | Churn, lifetime value, CAC and payback |
+| [Credit](credit.md) | Choosing the rate of a loan: adverse selection, default loss, legal cap, credit policy |
 | [Library](library.md) | Using it from Node.js |
 | [Reference](reference.md) | Every command and option |
 | [Assumptions](assumptions.md) | What you assume with each command, and what to verify with real customers |

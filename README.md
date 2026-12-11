@@ -61,6 +61,7 @@ When the market is less simple: skewed WTP and segments, a competitor your custo
 | Which feature should I build next? | `abs impact 40 --features "A,B"` | [The market](docs/market.md) |
 | What if customers use an alternative today? | `abs 49 --switching-cost 20 --incumbent-share 0.6` | [The market](docs/market.md) |
 | What is a subscriber worth? | `abs 29 --cost 6 --churn 0.05 --cac 80` | [Subscriptions](docs/subscriptions.md) |
+| Which rate should I charge on a loan? | `abs-credit 15 70 --cap 36` | [Credit](docs/credit.md) |
 | Use it from Node.js | `quickValidate`, `sweepPrices`, … | [Library](docs/library.md) |
 
 Every option: [Reference](docs/reference.md) or `abs --help`. For each command, what you are assuming and what to verify with real customers: [Assumptions](docs/assumptions.md).
@@ -80,6 +81,7 @@ More in [Limitations](docs/limitations.md).
 - [Calibration](docs/calibration.md): from assumption to evidence
 - [The market](docs/market.md): segments, competition, features
 - [Subscriptions](docs/subscriptions.md): retention and lifetime value
+- [Credit](docs/credit.md): choose the rate of a loan (adverse selection and default loss)
 - [Library](docs/library.md) · [Reference](docs/reference.md) · [Assumptions](docs/assumptions.md) · [Limitations](docs/limitations.md) · [Development](docs/development.md)
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Code of conduct](CODE_OF_CONDUCT.md)
