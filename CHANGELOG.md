@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed (README)
+- **The README is now a detailed, visual tour.** It adds a contents line, an install section, "See it in action" with 19 of the existing animations and a new one for the credit stress test (`docs/credit-stress.gif`, captions in Spanish), a stress-test subsection, "Use it from code", "Use it with AI agents", the project layout and the tests. The ICP section and the command table are unchanged. The limit checked by `npm test` goes from 200 to 420 lines, and the warning emoji is gone.
+- `docs/agents.md` said the MCP server has three tools; it has four.
+
 ### Added (credit docs)
 - **`docs/credit-stress-example.md`: a worked example of `abs-credit stress`.** Funding, defaults and collateral recovery shifted one at a time and then together, on the vehicle-loan case, with the rate that holds up and the limits. `test/credit-stress-example.test.js` pins every number, command and claim on the page, and caught a wrong sentence in the first draft.
 
