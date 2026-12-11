@@ -8,7 +8,7 @@ The user's **assumptions are inputs, not details you can fill in**: what custome
 
 When you answer, give: the assumptions used, the best price or rate and what it earns, how wide the spread is (p10-p90), and what to check with real data. Warn if the best point sits at the edge of the range tested.
 
-## If you have the MCP tools (`price_sweep`, `price_check`, `rate_sweep`)
+## If you have the MCP tools (`price_sweep`, `price_check`, `rate_sweep`, `rate_stress`)
 
 Use them: they require the assumptions and echo them back. Setup in `docs/agents.md`.
 

@@ -5,7 +5,7 @@
 // Rule of the house: the user's ASSUMPTIONS (willingness to pay, funding cost, loss given default...) are
 // required inputs and are echoed back in every answer. The agent must ask for them, never invent them.
 const { runMonteCarlo, sweepPrices } = require('./simulation');
-const { sweepRates, DEFAULTS } = require('./credit');
+const { sweepRates, stressRates, STRESS_PRESETS, DEFAULTS } = require('./credit');
 
 const SUPPORTED = ['2024-11-05', '2025-03-26', '2025-06-18'];
 const CAVEAT = 'Simulation with synthetic customers and the assumptions listed above. It compares scenarios; it does not predict real sales or defaults. Check the assumptions against real customers or portfolio data.';
@@ -36,6 +36,36 @@ function featuresOf(a) {
   if (a.features_offered === undefined) return undefined;
   if (!Array.isArray(a.features_offered) || a.features_offered.some(f => typeof f !== 'string')) throw new InputError('"features_offered" must be a list of strings');
   return a.features_offered;
+}
+
+// The inputs of a rate question (rate_sweep and rate_stress): the user's assumptions are required, the rest has defaults.
+function rateInputs(a) {
+  const minR = num(a, 'min_rate_pct', { required: true, min: 0 });
+  const maxR = num(a, 'max_rate_pct', { required: true, min: 0 });
+  if (!(maxR > minR)) throw new InputError('"max_rate_pct" must be greater than "min_rate_pct"');
+  const funding = num(a, 'funding_cost_pct', { required: true, min: 0 });
+  const lgd = num(a, 'lgd_pct', { required: true, min: 0, max: 100 });
+  const rmin = num(a, 'rmax_min_pct', { required: true, min: 0 });
+  const rmaxTop = num(a, 'rmax_max_pct', { required: true, min: 0 });
+  if (!(rmaxTop > rmin)) throw new InputError('"rmax_max_pct" must be greater than "rmax_min_pct"');
+  const o = {
+    step: (num(a, 'step_pct', { min: 0, exclusiveMin: true }) ?? 1) / 100,
+    amount: num(a, 'amount', { min: 0, exclusiveMin: true }),
+    termMonths: num(a, 'term_months', { min: 1, max: 600, integer: true }),
+    opexPerLoan: num(a, 'opex_per_loan', { min: 0 }),
+    fundingCost: funding / 100,
+    lgd: lgd / 100,
+    rmaxRange: [rmin / 100, rmaxTop / 100],
+    pdMedian: num(a, 'pd_median_pct', { min: 0, max: 100, exclusiveMin: true }) !== undefined ? a.pd_median_pct / 100 : undefined,
+    rho: num(a, 'rho', { min: -1, max: 1 }),
+    maxPd: num(a, 'max_pd_pct', { min: 0, max: 100, exclusiveMin: true }) !== undefined ? a.max_pd_pct / 100 : undefined,
+    rateCap: num(a, 'rate_cap_pct', { min: 0, exclusiveMin: true }) !== undefined ? a.rate_cap_pct / 100 : undefined,
+    numAgents: num(a, 'agents', { min: 50, max: 20000, integer: true }) ?? 1000,
+    runs: num(a, 'runs', { min: 1, max: 200, integer: true }) ?? 10,
+    seed: num(a, 'seed', { integer: true }) ?? 1
+  };
+  for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+  return { minR, maxR, funding, lgd, rmin, rmaxTop, o };
 }
 
 const TOOLS = {
@@ -140,31 +170,7 @@ const TOOLS = {
       required: ['min_rate_pct', 'max_rate_pct', 'funding_cost_pct', 'lgd_pct', 'rmax_min_pct', 'rmax_max_pct']
     },
     run(a) {
-      const minR = num(a, 'min_rate_pct', { required: true, min: 0 });
-      const maxR = num(a, 'max_rate_pct', { required: true, min: 0 });
-      if (!(maxR > minR)) throw new InputError('"max_rate_pct" must be greater than "min_rate_pct"');
-      const funding = num(a, 'funding_cost_pct', { required: true, min: 0 });
-      const lgd = num(a, 'lgd_pct', { required: true, min: 0, max: 100 });
-      const rmin = num(a, 'rmax_min_pct', { required: true, min: 0 });
-      const rmaxTop = num(a, 'rmax_max_pct', { required: true, min: 0 });
-      if (!(rmaxTop > rmin)) throw new InputError('"rmax_max_pct" must be greater than "rmax_min_pct"');
-      const o = {
-        step: (num(a, 'step_pct', { min: 0, exclusiveMin: true }) ?? 1) / 100,
-        amount: num(a, 'amount', { min: 0, exclusiveMin: true }),
-        termMonths: num(a, 'term_months', { min: 1, max: 600, integer: true }),
-        opexPerLoan: num(a, 'opex_per_loan', { min: 0 }),
-        fundingCost: funding / 100,
-        lgd: lgd / 100,
-        rmaxRange: [rmin / 100, rmaxTop / 100],
-        pdMedian: num(a, 'pd_median_pct', { min: 0, max: 100, exclusiveMin: true }) !== undefined ? a.pd_median_pct / 100 : undefined,
-        rho: num(a, 'rho', { min: -1, max: 1 }),
-        maxPd: num(a, 'max_pd_pct', { min: 0, max: 100, exclusiveMin: true }) !== undefined ? a.max_pd_pct / 100 : undefined,
-        rateCap: num(a, 'rate_cap_pct', { min: 0, exclusiveMin: true }) !== undefined ? a.rate_cap_pct / 100 : undefined,
-        numAgents: num(a, 'agents', { min: 50, max: 20000, integer: true }) ?? 1000,
-        runs: num(a, 'runs', { min: 1, max: 200, integer: true }) ?? 10,
-        seed: num(a, 'seed', { integer: true }) ?? 1
-      };
-      for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+      const { minR, maxR, funding, lgd, rmin, rmaxTop, o } = rateInputs(a);
       let r;
       try { r = sweepRates(minR / 100, maxR / 100, o); } catch (e) { throw new InputError(e.message); }
       const row = x => x && { rate_pct: r2(x.rate * 100), profit_per_applicant: r2(x.profitPerApplicant), take_up_pct: r2(x.takeUp * 100), avg_default_prob_pct: r2(x.avgPd * 100), approval_pct: r2(x.approvalRate * 100) };
@@ -186,6 +192,92 @@ const TOOLS = {
         caveat: CAVEAT
       };
     }
+  }
+};
+
+// rate_stress: the same sweep under worse assumptions, and the rate that holds up. Same required inputs as rate_sweep.
+const SHIFT = { type: 'object', description: 'Exactly one of add, mul, set (a number). add and set are in the unit of the field (percentage points for *_pct); mul multiplies.', properties: { add: { type: 'number' }, mul: { type: 'number' }, set: { type: 'number' } } };
+TOOLS.rate_stress = {
+  description: 'Stress test of a loan rate: runs the rate sweep under the user\'s base assumptions and under worse scenarios, and finds the rate that still earns money in all of them (best worst case) and the rate with the least regret. REQUIRES the same user assumptions as rate_sweep. Scenarios SHIFT those assumptions: use the presets "adverse" and "severe" (illustrative: funding +3/+6 points, default probability x2/x3.75, LGD +15/+30 points, rho +0.2/+0.4) only if the user has no scenarios of their own, and say that they are illustrative; otherwise ask the user which conditions they fear. If no rate earns money in every scenario the result says so: do not present the least-regret rate as a recommendation to lend.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ...TOOLS.rate_sweep.inputSchema.properties,
+      presets: { type: 'array', items: { type: 'string', enum: Object.keys(STRESS_PRESETS) }, description: 'Illustrative preset scenarios (default: adverse and severe, when no custom scenario is given)' },
+      scenarios: {
+        type: 'array',
+        description: 'The user\'s own scenarios, each a shift of the base assumptions',
+        items: {
+          type: 'object',
+          properties: { name: { type: 'string' }, funding_cost_pct: SHIFT, pd_median_pct: SHIFT, lgd_pct: SHIFT, rho: SHIFT },
+          required: ['name']
+        }
+      }
+    },
+    required: TOOLS.rate_sweep.inputSchema.required
+  },
+  run(a) {
+    const { minR, maxR, funding, lgd, rmin, rmaxTop, o } = rateInputs(a);
+    const shift = (v, key, div) => {
+      if (v === undefined) return undefined;
+      if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new InputError(`"${key}" must be an object with one of add, mul, set`);
+      const out = {};
+      for (const k of Object.keys(v)) {
+        if (!['add', 'mul', 'set'].includes(k)) throw new InputError(`"${key}": unknown key "${k}" (use add, mul or set)`);
+        if (typeof v[k] !== 'number' || !Number.isFinite(v[k])) throw new InputError(`"${key}.${k}" must be a number`);
+        out[k] = k === 'mul' ? v[k] : v[k] / div;
+      }
+      return out;
+    };
+    const custom = a.scenarios === undefined ? [] : a.scenarios;
+    if (!Array.isArray(custom)) throw new InputError('"scenarios" must be a list');
+    const presets = a.presets === undefined ? (custom.length ? [] : ['adverse', 'severe']) : a.presets;
+    if (!Array.isArray(presets) || presets.some(x => typeof x !== 'string')) throw new InputError('"presets" must be a list of names');
+    const list = [...presets, ...custom.map(sc => {
+      if (!sc || typeof sc !== 'object' || typeof sc.name !== 'string' || !sc.name) throw new InputError('each scenario needs a name');
+      const out = { name: sc.name };
+      for (const [from, to, div] of [['funding_cost_pct', 'fundingCost', 100], ['pd_median_pct', 'pdMedian', 100], ['lgd_pct', 'lgd', 100], ['rho', 'rho', 1]]) {
+        const sh = shift(sc[from], from, div);
+        if (sh) out[to] = sh;
+      }
+      if (Object.keys(out).length === 1) throw new InputError(`scenario "${sc.name}" changes nothing`);
+      return out;
+    })];
+    if (!list.length) throw new InputError('Give at least one scenario');
+    let r;
+    try { r = stressRates(minR / 100, maxR / 100, o, list); } catch (e) { throw new InputError(e.message); }
+    const row = x => x && { rate_pct: r2(x.rate * 100), profit_per_applicant: r2(x.profitPerApplicant), take_up_pct: r2(x.takeUp * 100), avg_default_prob_pct: r2(x.avgPd * 100), approval_pct: r2(x.approvalRate * 100) };
+    const warnings = [];
+    if (!r.robust.holdsUp) warnings.push('No rate in the range earns money in every scenario: there is no rate that holds up. The least-regret rate is not a recommendation to lend.');
+    if (r.unprofitableIn.length) warnings.push(`No rate is profitable in: ${r.unprofitableIn.join(', ')}.`);
+    const usedPresets = presets.filter(x => STRESS_PRESETS[x]);
+    if (usedPresets.length) warnings.push(`The scenarios ${usedPresets.join(', ')} are illustrative presets chosen by the tool, not the user's: tell the user and ask which conditions they actually fear.`);
+    for (const sc of r.scenarios) if (sc.clamped.length) warnings.push(`Scenario "${sc.name}": ${sc.clamped.join(', ')} hit the allowed limit of the parameter and was capped.`);
+    const eff = { amount: DEFAULTS.amount, termMonths: DEFAULTS.termMonths, opexPerLoan: DEFAULTS.opexPerLoan, pdMedian: DEFAULTS.pdMedian, rho: DEFAULTS.rho, ...o };
+    return {
+      assumptions: {
+        provided_by_user: { funding_cost_pct: funding, lgd_pct: lgd, applicants_accept_rates_pct: [rmin, rmaxTop] },
+        defaults_in_effect_check_them: { amount: eff.amount, term_months: eff.termMonths, opex_per_loan: eff.opexPerLoan, pd_median_pct: r2(eff.pdMedian * 100), rho: eff.rho, rate_cap_pct: a.rate_cap_pct ?? 'none', max_pd_pct: a.max_pd_pct ?? 'none' },
+        runs: o.runs, applicants_per_run: o.numAgents, seed: o.seed
+      },
+      scenarios: r.scenarios.map(sc => ({
+        name: sc.name,
+        applied: { funding_cost_pct: r2(sc.params.fundingCost * 100), pd_median_pct: r2(sc.params.pdMedian * 100), lgd_pct: r2(sc.params.lgd * 100), rho: r2(sc.params.rho) },
+        profitable: sc.sweep.profitable,
+        best_for_profit: sc.sweep.profitable ? row(sc.sweep.optimalByProfit) : null
+      })),
+      holds_up: r.robust.holdsUp,
+      best_worst_case: r.robust.maximin && { rate_pct: r2(r.robust.maximin.rate * 100), worst_profit_per_applicant: r2(r.robust.maximin.worstProfit), worst_scenario: r.robust.maximin.scenario },
+      least_regret: { rate_pct: r2(r.robust.minRegret.rate * 100), max_regret_per_applicant: r2(r.robust.minRegret.maxRegret) },
+      unprofitable_in: r.unprofitableIn,
+      warnings,
+      by_rate: r.rates.map((rate, j) => ({
+        rate_pct: r2(rate * 100),
+        profit_per_applicant: Object.fromEntries(r.scenarios.map(sc => [sc.name, r2(sc.sweep.rows[j].profitPerApplicant)])),
+        worst: r2(r.columns[j].worst), regret: r2(r.columns[j].regret)
+      })),
+      caveat: CAVEAT + ' A stress test shows how much the answer moves, not what will happen: it changes funding, risk, loss and adverse selection together and does not model sectors, customers\' revenue or defaults that move together.'
+    };
   }
 };
 
