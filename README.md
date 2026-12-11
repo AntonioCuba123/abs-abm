@@ -80,4 +80,4 @@ More in [Limitations](docs/limitations.md).
 - [Subscriptions](docs/subscriptions.md): retention and lifetime value
 - [Library](docs/library.md) · [Reference](docs/reference.md) · [Assumptions](docs/assumptions.md) · [Limitations](docs/limitations.md) · [Development](docs/development.md)
 
-[Changelog](CHANGELOG.md) · [MIT license](https://opensource.org/licenses/MIT) · [Code of conduct](CODE_OF_CONDUCT.md)
+[Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Code of conduct](CODE_OF_CONDUCT.md)
