@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added (MCP)
+- **MCP tools `rate_losses` and `rate_calibrate`.** An agent can now run simulated defaults (`abs-credit losses`) and fit the model to a portfolio by rate band (`abs-credit calibrate`). Both follow the server's rule that the user's assumptions are required: `rate_losses` requires `default_correlation`, `rate_calibrate` requires `pd_sigma` and `pd_sensitivity`, because aggregates cannot identify them. `rate_calibrate` reports `fit_ok` and gives no inputs for the other tools when the model does not reproduce the bands; its `inputs_for_rate_tools` feed `rate_sweep`, `rate_stress` and `rate_losses`. `rate_losses` refuses runs that would be too heavy. `test/mcp.test.js` checks both against the engine.
+
 ### Added (credit losses)
 - **`abs-credit losses`: simulated defaults, with defaults that can move together.** The plain sweep returns expected values, so a portfolio always earns the average. `losses` simulates many portfolios in which each loan defaults or not and reports the mean, the 5th and 95th percentile of the profit, the share of portfolios that lose money and the share of loans that default, and marks the best rate by mean and the best rate by P5 (a bad year). `--default-corr` (0 to 0.99) adds a shared shock (one-factor model) without changing the expected loss, only its spread; at 0 the mean matches the plain sweep. `--sim-runs` sets the portfolios (default 300, at most 2000). Engine: `simulateSweep` in `src/credit.js`. Nothing that existed changes. Guide: `docs/credit.md`, with a table pinned by `test/losses.test.js`.
 
