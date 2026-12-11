@@ -1078,6 +1078,136 @@ function learnWtpScale(options = {}) {
   return out;
 }
 
+const EXPERIMENT_STRATEGIES = ['thompson', 'epsilon-greedy', 'ab-test'];
+
+/** Standard normal from a uniform generator (Box-Muller). */
+function normalSample(rng) {
+  const u = Math.max(rng(), 1e-12), v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+/** Gamma(shape >= 1, 1) by Marsaglia-Tsang. */
+function gammaSample(shape, rng) {
+  const d = shape - 1 / 3, c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    let x, v;
+    do { x = normalSample(rng); v = 1 + c * x; } while (v <= 0);
+    v = v * v * v;
+    const u = rng();
+    if (u < 1 - 0.0331 * x ** 4 || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+
+/** Beta(a >= 1, b >= 1) from two gammas. */
+function betaSample(a, b, rng) {
+  const x = gammaSample(a, rng), y = gammaSample(b, rng);
+  return x / (x + y);
+}
+
+/**
+ * Price experiment: what does it cost, and how long does it take, to find the right price by testing it on real
+ * visitors? A seller who does not know the market tries prices on `visitors` people, one at a time, and learns
+ * from who buys. Three strategies are compared on the same simulated customers: `thompson` (a bandit that keeps
+ * trying the prices that might be best, less and less the bad ones), `epsilon-greedy` (usually the best so far,
+ * sometimes a random price) and `ab-test` (a classic A/B/n test: the first `testShare` of the visitors are split
+ * equally among the prices, then everyone gets the winner).
+ *
+ * The market is your WTP assumption, so this measures the cost and speed of experimenting in that simulated market,
+ * not what the real market is. The "truth" (the expected revenue or profit of each price) is measured on a separate
+ * large cohort, so that the experiments can be scored against it.
+ *
+ * @param {object} options - Same market options as runAbsSimulation, plus:
+ * @param {number[]} options.prices - The candidate prices (2 to 50)
+ * @param {number} [options.visitors=2000] - People who see one price each (10 to 100000)
+ * @param {number} [options.runs=30] - Simulated experiments (1 to 500); experiment r uses seed + r
+ * @param {string[]} [options.strategies] - Any of 'thompson', 'epsilon-greedy', 'ab-test' (default: all three)
+ * @param {number} [options.epsilon=0.1] - Share of random prices for epsilon-greedy
+ * @param {number} [options.testShare=0.25] - Share of the visitors in the test phase of the ab-test (0 to 1, exclusive of 0)
+ * @param {number} [options.unitCost] - Score by profit (price - cost) instead of revenue
+ * @param {number} [options.trueAgents=20000] - Customers used to measure each price's true expected value
+ * @returns {object} { metric, prices, visitors, runs, truth, checkpoints, strategies }
+ */
+function runPriceExperiment(options = {}) {
+  const { prices, visitors = 2000, runs = 30, strategies = EXPERIMENT_STRATEGIES, epsilon = 0.1, testShare = 0.25, unitCost, trueAgents = 20000, seed = 1, numAgents: _n, price: _p, ...sim } = options;
+  if (!Array.isArray(prices) || prices.length < 2 || prices.length > 50 || prices.some(x => !Number.isFinite(x) || x <= 0) || new Set(prices).size !== prices.length) {
+    throw new RangeError('prices must be a list of 2 to 50 different prices greater than 0');
+  }
+  if (!Number.isInteger(visitors) || visitors < 10 || visitors > 100000) throw new RangeError(`invalid visitors: ${visitors}. Must be an integer between 10 and 100000`);
+  if (!Number.isInteger(runs) || runs < 1 || runs > 500) throw new RangeError(`invalid runs: ${runs}. Must be an integer between 1 and 500`);
+  if (!Number.isInteger(seed)) throw new RangeError(`invalid seed: ${seed}. Must be an integer`);
+  if (!Array.isArray(strategies) || strategies.length < 1 || strategies.some(x => !EXPERIMENT_STRATEGIES.includes(x)) || new Set(strategies).size !== strategies.length) {
+    throw new RangeError(`strategies must be a list of different values from: ${EXPERIMENT_STRATEGIES.join(', ')}`);
+  }
+  if (!Number.isFinite(epsilon) || epsilon < 0 || epsilon > 1) throw new RangeError(`invalid epsilon: ${epsilon}. Must be a number between 0 and 1`);
+  if (!Number.isFinite(testShare) || testShare <= 0 || testShare > 1) throw new RangeError(`invalid testShare: ${testShare}. Must be a number greater than 0 and at most 1`);
+  if (unitCost !== undefined && (!Number.isFinite(unitCost) || unitCost < 0)) throw new RangeError(`invalid unitCost: ${unitCost}. Must be a number >= 0`);
+  if (!Number.isInteger(trueAgents) || trueAgents < 1000 || trueAgents > 200000) throw new RangeError(`invalid trueAgents: ${trueAgents}. Must be an integer between 1000 and 200000`);
+  if (prices.length * visitors * runs > 5e7) throw new RangeError(`too much to simulate (${prices.length} prices x ${visitors} visitors x ${runs} runs): reduce one of them`);
+
+  const K = prices.length, margins = prices.map(p => p - (unitCost ?? 0));
+  const metric = unitCost !== undefined ? 'profit' : 'revenue';
+  // the truth: expected value per visitor of each price, on a large cohort that no experiment sees
+  const qTrue = prices.map(p => runAbsSimulation({ ...sim, price: p, numAgents: trueAgents, seed: seed + 1000003, agentDetailLimit: 0 }).buyCount / trueAgents);
+  const vTrue = qTrue.map((q, k) => margins[k] * q);
+  const best = Math.max(...vTrue);
+  if (!(best > 0)) throw new RangeError('no candidate price has a positive expected ' + metric + ': nothing to find');
+  const bestIdx = vTrue.indexOf(best);
+  const near = vTrue.map(v => v >= 0.98 * best);
+  const checkpoints = [...new Set([...[25, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500, 10000, 20000, 50000, 100000].filter(c => c < visitors), visitors])];
+
+  const acc = strategies.map(() => ({ value: 0, realized: 0, atNear: 0, found: new Array(checkpoints.length).fill(0), rec: new Array(K).fill(0), chosen: new Array(K).fill(0) }));
+  for (let r = 0; r < runs; r++) {
+    // the same visitors see every price in the table; a strategy only reads the cell of the price it shows
+    const table = prices.map(p => {
+      const ds = runAbsSimulation({ ...sim, price: p, numAgents: visitors, seed: seed + r, agentDetailLimit: visitors }).agentDetails;
+      const col = new Uint8Array(visitors);
+      for (let i = 0; i < visitors; i++) col[i] = ds[i].decision === 'buy' ? 1 : 0;
+      return col;
+    });
+    strategies.forEach((name, si) => {
+      const rng = createRng(((seed + r) ^ 0x7F4A7C15 ^ (si << 20)) >>> 0);
+      const n = new Array(K).fill(0), b = new Array(K).fill(0);
+      let commit = -1;
+      const testEnd = Math.max(K, Math.floor(testShare * visitors));
+      const recommend = () => { if (commit >= 0) return commit; let bi = 0, bv = -Infinity; for (let k = 0; k < K; k++) { const v = margins[k] * (b[k] + 1) / (n[k] + 2); if (v > bv) { bv = v; bi = k; } } return bi; };
+      const a = acc[si];
+      let cp = 0;
+      for (let i = 0; i < visitors; i++) {
+        let arm = 0;
+        if (name === 'ab-test') {
+          if (i < testEnd) arm = i % K;
+          else { if (commit < 0) commit = recommend(); arm = commit; }
+        }
+        else if (name === 'thompson') {
+          let bv = -Infinity;
+          for (let k = 0; k < K; k++) { const v = margins[k] * betaSample(1 + b[k], 1 + n[k] - b[k], rng); if (v > bv) { bv = v; arm = k; } }
+        } else {
+          const untried = n.indexOf(0);
+          arm = untried !== -1 ? untried : rng() < epsilon ? Math.min(K - 1, Math.floor(rng() * K)) : recommend();
+        }
+        const buy = table[arm][i];
+        n[arm]++; b[arm] += buy;
+        a.value += vTrue[arm]; a.realized += buy * margins[arm]; a.chosen[arm]++; if (near[arm]) a.atNear++;
+        if (i + 1 === checkpoints[cp]) { if (near[recommend()]) a.found[cp]++; cp++; }
+      }
+      a.rec[recommend()]++;
+    });
+  }
+  const total = runs * visitors;
+  const r4 = x => Math.round(x * 10000) / 10000;
+  const out = strategies.map((name, si) => {
+    const a = acc[si];
+    const curve = checkpoints.map((c, i) => ({ visitors: c, found: r4(a.found[i] / runs) }));
+    const need = curve.find(x => x.found >= 0.9);
+    return { name, value: sig(a.value / total), realized: sig(a.realized / total), pctOfBest: Math.round(a.value / total / best * 1000) / 10,
+      lostPerVisitor: sig(best - a.value / total), shareAtNearBest: r4(a.atNear / total), found: curve[curve.length - 1].found,
+      visitorsFor90: need ? need.visitors : null, curve,
+      chosenShare: prices.map((p, k) => ({ price: p, share: r4(a.chosen[k] / total) })), recommended: prices.map((p, k) => ({ price: p, share: r4(a.rec[k] / runs) })) };
+  });
+  return { metric, prices: [...prices], visitors, runs, trueAgents, checkpoints,
+    truth: { prices: prices.map((p, k) => ({ price: p, buyRate: r4(qTrue[k]), value: sig(vTrue[k]), nearBest: near[k] })), best: { price: prices[bestIdx], value: sig(best) } }, strategies: out };
+}
+
 /**
  * Does the simulation agree with what really happened? You sold to `buyers` of the `total` people who
  * were actually offered `price`. This simulates many cohorts of that same size under your WTP
@@ -1197,4 +1327,4 @@ function sensitivitySweep(options = {}) {
   };
 }
 
-module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, learnWtpScale, checkObserved, scaleWtpAssumption, computeEconomics, computeLifetime, summarizeWtp, UserAgent, createRng, shuffle };
+module.exports = { runAbsSimulation, quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, learnWtpScale, runPriceExperiment, checkObserved, scaleWtpAssumption, computeEconomics, computeLifetime, summarizeWtp, UserAgent, createRng, shuffle };

@@ -43,6 +43,7 @@ jobs:
           node src/cli.js 29 --seed 1 --agents 500 --cost 6 --churn 0.05 --cac 80 | grep -q "LTV/CAC"
           node src/cli.js impact 40 --features "Feature A,Feature B" --wtp 30,80 --runs 5 --agents 200 | grep -q "Biggest gain: add"
           node src/cli.js learn --wtp 30,80 --observed "49:100/200" --agents 2000 | grep -q "Posterior: WTP"
+          node src/cli.js experiment 30 80 --wtp 30,80 --visitors 500 --runs 5 | grep -q "Visitors needed for 90% confidence"
           node src/cli.js sweep 4 18 --step 2 --cost 3 --wtp-grid "6,12;5,15;4,18" | grep -q "Price that holds up"
           node src/cli.js survey van-westendorp examples/van-westendorp.csv | grep -q "Range of acceptable prices"
           node src/cli.js 40 --wtp-file examples/gabor-granger.csv --survey gabor-granger --seed 1 | grep -q "Gabor-Granger survey"

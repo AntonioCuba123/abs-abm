@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **`abs experiment <min> <max>`** and `runPriceExperiment()`: how long does it take, and what does it cost, to find the best price by testing it on visitors? Compares a Thompson-sampling bandit, epsilon-greedy and a classic A/B test on the same simulated customers, against the true expected value of every price (measured on a separate large cohort). Reports the share of the best value earned, the loss per visitor, how often the recommendation is within 2% of the best price, and the visitors needed for 90% confidence. `--cost` scores by profit.
+
 ## 2.10.0
 
 ### New

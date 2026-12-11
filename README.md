@@ -54,6 +54,7 @@ When the market is less simple: skewed WTP and segments, a competitor your custo
 | Which price survives a wrong assumption? | `abs sweep … --wtp-grid "…"` | [Calibration](docs/calibration.md) |
 | What do my survey answers say? | `abs sweep … --wtp-file answers.csv`, `abs survey …` | [Calibration](docs/calibration.md) |
 | Does the model agree with what really happened? | `abs check 49 --buyers 31 --total 200` | [Calibration](docs/calibration.md) |
+| How many visitors does a price test need? | `abs experiment 30 80 --wtp 30,80 --visitors 2000` | [Pricing](docs/pricing.md) |
 | What do real results say about WTP and the best price? | `abs learn 30 100 --observed "49:31/200,59:22/190"` | [Calibration](docs/calibration.md) |
 | Which feature should I build next? | `abs impact 40 --features "A,B"` | [The market](docs/market.md) |
 | What if customers use an alternative today? | `abs 49 --switching-cost 20 --incumbent-share 0.6` | [The market](docs/market.md) |

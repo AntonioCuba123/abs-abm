@@ -152,6 +152,47 @@ The mean barely moves; the noise shrinks roughly with the square root of the age
 - In `abs sweep` the table shows the band at the optimal price, and `--format json|csv` include P10/P50/P90 for every price.
 - In code: `runMonteCarlo({ price, runs, seed, unitCost, ... })` returns `{ pmfScore, expectedRevenue, expectedProfit }`, each with `{ mean, p10, p50, p90 }`; every `sweepPrices` point has a `range` with the same bands.
 
+## How long does it take to find the price by testing it? (`abs experiment`)
+
+Everything above assumes you can simulate the market. In real life you find out by **charging different prices to real visitors, one at a time**, and every visitor who sees a bad price is revenue lost. `abs experiment` simulates that: the same visitors go through three ways of searching for the price, and it measures what each costs and how fast it finds the right one.
+
+```bash
+node src/cli.js experiment 30 80 --wtp 30,80 --seed 1 --visitors 2000 --runs 30
+```
+
+```
+Price experiment: 2,000 visitors see one price each, 6 candidate prices ($30.00–$80.00), 30 simulated experiments
+Truth (20,000 simulated customers): best price $40 → $31.99 revenue per visitor. Within 2% of the best: $40.
+  $30: $30.00 · $40: $31.99 ◀ · $50: $29.81 · $60: $23.77 · $70: $13.97 · $80: $0.00
+  Strategy        Value/visitor  Of the best  Lost/visitor  At a near-best price  Found it by the end
+  thompson               $30.78        96.2%         $1.21                   73%  100%
+  epsilon-greedy         $30.16        94.3%         $1.83                   60%  70%
+  ab-test                $28.76        89.9%         $3.23                   49%  60%
+Chance of recommending a near-best price after N visitors:
+  visitors            25   100   300   750 1,500 2,000
+  thompson           20%   50%   63%   87%   97%  100%
+  epsilon-greedy     40%   57%   53%   67%   77%   70%
+  ab-test            23%   43%   67%   60%   60%   60%
+Visitors needed for 90% confidence: thompson 1,000 · epsilon-greedy not reached · ab-test not reached
+Cost of experimenting: thompson loses $1.21 per visitor (3.8%) against always charging the best price.
+This measures how costly and slow it is to find the price by testing, in the market you assumed: the real market may be easier or harder.
+```
+
+The three strategies:
+- **thompson**: a bandit. It keeps trying the prices that might still be the best, and less and less the ones that look bad.
+- **epsilon-greedy**: charges the best price so far, except `--epsilon` (10%) of the time, when it picks a random one.
+- **ab-test**: the classic test. The first `--test-share` (25%) of the visitors are split equally among all prices; then everyone gets the winner.
+
+How to read it:
+- **Truth**: the expected revenue (profit with `--cost`) per visitor of each candidate price, measured on 20,000 simulated customers that no experiment sees. The best price and the ones within 2% of it come from here.
+- **Of the best / Lost per visitor**: what the strategy earned on average per visitor against always charging the best price: the **cost of experimenting**.
+- **Found it by the end**: how often the strategy's final recommendation is a price within 2% of the best.
+- **Chance after N visitors**: how that probability grows with the number of visitors, and the visitors needed to reach 90%. If a row says `not reached`, the prices are too close to tell apart with that many visitors, or you need more.
+
+- Options: `--visitors N` (10 to 100000, default 2000), `--runs N` (simulated experiments, default 30), `--strategies a,b`, `--epsilon E`, `--test-share S`, `--step N` to set the candidate prices (default: 6 between min and max, at most 50), `--cost C` to score by profit, `--format json|csv`, and in `--config`: `visitors`, `strategies`, `epsilon`, `testShare`. In code: `runPriceExperiment({ prices, visitors, runs, ... })`.
+- It uses the market you assume (`--wtp`, `--distribution`, `--segments`...), so it measures **how costly and slow it is to find the price in that market**, not what the real market is. Pair it with `abs learn`: once you have real results, learn from them; before that, this tells you how many visitors a price test needs.
+- A price test also has things the simulation leaves out: customers who see two prices and compare them, weekday effects, and the time visitors take to arrive.
+
 ## Output formats (`--format`)
 
 After most commands a one-line **tip** goes to stderr (never stdout or the data): it says which assumption to verify with real customers (the built-in WTP range, your own range, or survey answers). Set `ABS_NO_TIPS=1` to silence it.
