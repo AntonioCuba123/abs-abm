@@ -1,0 +1,16 @@
+{
+  "name": "abs-abm-video",
+  "private": true,
+  "description": "Maintainer tooling (not part of the npm package): renders the landing video with Remotion from real engine numbers.",
+  "scripts": {
+    "gather": "node gather.js",
+    "studio": "remotion studio src/index.js",
+    "render": "node gather.js && remotion render src/index.js Main out/abs-abm-es-40s.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.549",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.549"
+  }
+}

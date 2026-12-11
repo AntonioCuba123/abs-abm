@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>abs-abm · Ensaya tu precio antes de lanzarlo</title>
-<meta name="description" content="Simula a tus clientes y mira, en segundos, qué precio deja más y cuánto puede estar equivocada esa respuesta. Código abierto, sin dependencias. También para tasas de un crédito.">
+<title>abs-abm · Ensaya tu precio o tu tasa antes de lanzarlos</title>
+<meta name="description" content="Simula a tus clientes o postulantes y mira qué precio, o qué tasa de un crédito, deja más y cuánto puede variar esa respuesta según tus supuestos. Código abierto, sin dependencias.">
 <meta name="color-scheme" content="dark light">
 <style>
 :root{--bg:#111;--fg:#ececec;--mut:#a3a3a3;--line:#2a2a2a;--card:#181818;--acc:#3ddc84;--warn:#f5b942;--bad:#ff7a6b;--blue:#7aa7ff}
@@ -85,7 +85,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:10px;paddi
 .copy{position:absolute;top:8px;right:8px;font:600 13px/1 system-ui,sans-serif;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
 .copy:hover{border-color:var(--acc)}
 .hl{color:var(--acc);font-weight:700}
-.gif{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+.gif{width:100%;max-width:720px;height:auto;border-radius:12px;border:1px solid var(--line);display:block;margin:0 auto}
 .tag{display:inline-block;font:600 12px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);border-radius:999px;padding:5px 10px;color:var(--mut);margin-left:8px;vertical-align:middle}
 details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:16px}
 summary{cursor:pointer;font-weight:600}
@@ -102,12 +102,13 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
 
 <main>
 <header>
-  <div class="kicker">abs-abm · ensaya tu precio antes de lanzarlo</div>
-  <h1>Ensaya tu precio <em>antes de lanzarlo</em></h1>
-  <p class="lead">Un precio muy bajo cede margen; uno muy alto deja sin ventas, y suele notarse cuando el producto ya está hecho. abs-abm simula a tus clientes y muestra <strong>qué precio deja más</strong> y <strong>cuánto puede variar esa respuesta</strong> según tus supuestos.</p>
+  <div class="kicker">abs-abm · simulación de precios y de tasas de crédito</div>
+  <h1>Ensaya tu precio o tu tasa <em>antes de lanzarlos</em></h1>
+  <p class="lead">Un precio muy bajo cede margen y uno muy alto deja sin ventas. Con la tasa de un crédito pasa algo parecido: si es muy alta, se van primero los buenos pagadores. abs-abm simula a tus clientes o postulantes y muestra <strong>qué precio o tasa deja más</strong> y <strong>cuánto puede variar esa respuesta</strong> según tus supuestos.</p>
   <div class="btns">
-    <a class="cta" href="#demo">Ver la demo ↓</a>
-    <a class="cta ghost" href="#empezar">Copiar el comando</a>
+    <a class="cta" href="#demo">Ver la demo de precios ↓</a>
+    <a class="cta ghost" href="#credito">Ver tasas de crédito</a>
+    <a class="cta ghost" href="#empezar">Ver el comando</a>
   </div>
   <ul class="trust">
     <li>Sin clientes ni encuestas para empezar</li>
@@ -181,11 +182,10 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
   <p class="small">Lista completa: <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/limitations.md">limitaciones</a> y <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/assumptions.md">supuestos de cada comando</a>.</p>
 </section>
 
-<section>
+<section id="credito">
   <h2>¿Fijas la tasa de un crédito? <span class="tag">nuevo</span></h2>
   <p class="sub">Subir la tasa reduce la demanda y además cambia su composición: <strong>se van primero los buenos pagadores</strong>, porque los más riesgosos toleran tasas altas, y el riesgo de lo colocado sube. <code>abs-credit</code> barre la tasa y marca la de mayor beneficio esperado, con pérdida por impago, tope legal y política de crédito.</p>
   <div class="two">
-    <img class="gif" src="credit.gif" alt="Barras de beneficio por tasa: el take-up baja y el riesgo de los créditos otorgados sube al subir la tasa" loading="lazy" width="1280" height="720">
     <pre>  rate  take-up  avg PD   interest   funding      loss      opex    profit/applicant
  15.0%  100.0%    6.4%     779.99 -  418.26 -  203.50 -   80.00       78.23  &lt;- max volume
  20.0%  100.0%    7.0%    1050.10 -  422.55 -  225.84 -   80.00      321.71
@@ -196,7 +196,9 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
  45.0%   37.7%   14.2%     898.24 -  161.69 -  180.39 -   30.19      525.96
 
 Best rate by profit: 35.0% -&gt; 617.89 per applicant, take-up 62.4%, avg PD of booked loans 10.8%</pre>
+    <img class="gif" src="credit-es.gif" alt="Barras de ganancia por tasa: al subir la tasa, menos gente toma el crédito y el riesgo de los créditos otorgados sube" loading="lazy" width="1280" height="720">
   </div>
+  <p class="small">Salida del CLI en inglés (<code>take-up</code>: proporción de postulantes que toma el crédito; <code>avg PD</code>: probabilidad media de impago de los créditos otorgados). Debajo, la misma tabla animada.</p>
   <p class="warn" style="margin-top:16px"><strong>Solo supuestos ilustrativos.</strong> La tolerancia a la tasa, el riesgo y la pérdida por impago son entradas mías, no datos. No hay todavía calibración con cartera real y el modelo es de un período y un producto. <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/credit.md">Guía de crédito</a>.</p>
 </section>
 
@@ -231,10 +233,10 @@ Spread at $4.75 (profit per potential customer): P10 $2.04 · P50 $2.10 · P90 $
 </section>
 
 <section class="final">
-  <h2>Ensaya el precio antes de decidirlo</h2>
-  <p class="sub">Un minuto de simulación sirve para elegir qué precios probar con clientes reales.</p>
+  <h2>Ensaya el precio o la tasa antes de decidirlos</h2>
+  <p class="sub">Un minuto de simulación sirve para elegir qué precios o tasas probar con clientes reales.</p>
   <div class="btns">
-    <a class="cta" href="#empezar">Copiar el comando</a>
+    <a class="cta" href="#empezar">Ver el comando</a>
     <a class="cta ghost" href="https://github.com/AntonioCuba123/abs-abm/issues/new?title=Quiero%20probar%20abs-abm%20con%20mi%20caso&amp;body=Qu%C3%A9%20vendo%3A%0APrecio%20actual%3A%0AQu%C3%A9%20estoy%20pensando%20cambiar%3A%0A">Cuéntame tu caso en una issue</a>
   </div>
   <p class="small">La issue es pública: no pongas datos privados.</p>
