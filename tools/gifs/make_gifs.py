@@ -816,12 +816,49 @@ def s_learn(d, t):
         d.text((120, 566), f"${o[0]['price']}: {o[0]['buyers']} of {o[0]['total']} bought   ${o[1]['price']}: {o[1]['buyers']} of {o[1]['total']} bought", font=f_small, fill=fade(SOFT, c))
     caption(d, t, 6.0, "Illustrative results. The model learns one number and says whether the shape of your market still fits.", MUTED, y=660)
 
+def s_experiment(d, t):
+    import math
+    E = D["experiment"]
+    head(d, t, "How many visitors does a price test need?", f"Best price ${E['best']['price']}: who finds it, and how fast")
+    x0, x1, y0, y1 = 130, 1000, 170, 470
+    lo, hi = math.log(25), math.log(2000)
+    X = lambda v: x0 + (math.log(v) - lo) / (hi - lo) * (x1 - x0)
+    Y = lambda p: y1 - (y1 - y0) * p
+    for p in (0, 0.5, 0.9, 1):
+        d.line([x0, Y(p), x1, Y(p)], fill=LINE, width=1)
+        if p != 0.9: d.text((x0 - 62, Y(p) - 12), f"{int(p * 100)}%", font=f_small, fill=fade(SOFT, 1))
+    for v in (25, 100, 500, 2000):
+        d.line([X(v), y1, X(v), y1 + 8], fill=(90, 90, 90), width=2)
+        d.text((X(v) - 22, y1 + 14), f"{v:,}", font=f_small, fill=fade(SOFT, 1))
+    d.text((x0 + 250, y1 + 46), "visitors who saw one price each", font=f_small, fill=fade(SOFT, 1))
+    d.text((x0, y0 - 38), "chance of recommending a near-best price", font=f_small, fill=fade(MUTED, 1))
+    colors = {"thompson": GRN, "epsilon-greedy": AMB, "ab-test": RED}
+    a = prog(t, 0.6, 4.2)
+    for k, s in enumerate(E["strategies"]):
+        col = colors[s["name"]]
+        pts = [(X(c["visitors"]), Y(c["found"])) for c in s["curve"]]
+        # draw the polyline up to the animated fraction of the visitors axis
+        xmax = x0 + (x1 - x0) * a
+        shown = [p for p in pts if p[0] <= xmax]
+        if len(shown) >= 2: d.line(shown, fill=col, width=5, joint="curve")
+        for p in shown: d.ellipse([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5], fill=col)
+        d.rectangle([1040, 200 + k * 46, 1062, 222 + k * 46], fill=col)
+        d.text((1074, 198 + k * 46), s["name"], font=f_small, fill=fade(STRONG, 1))
+    c = prog(t, 5.2, 0.5)
+    if c > 0:
+        by = {s["name"]: s for s in E["strategies"]}
+        th, ab = by["thompson"], by["ab-test"]
+        v90 = f"{th['visitorsFor90']:,}" if th["visitorsFor90"] else "more than 2,000"
+        d.text((120, 566), f"thompson earns {th['pctOfBest']:.0f}% of the best and is sure after {v90} visitors", font=f_mono_b, fill=fade(GRN, c))
+        d.text((120, 610), f"the A/B test earns {ab['pctOfBest']:.0f}% and finds the price {ab['found'] * 100:.0f}% of the time", font=f_small, fill=fade(RED, c))
+    caption(d, t, 6.6, "Simulated in the market you assume: it shows the cost of testing, not the real market.", MUTED, y=668)
+
 JOBS = {
     "story-1-problem": (15.0, s_problem), "story-2-agents": (21.0, s_agents),
     "story-3-run": (term_len(RUN_STEPS, line_dt=0.26) + 4.5, s_run),
     "install": (term_len(INSTALL_STEPS, rate=36) + 3.5, s_install), "quickstart-terminal": (term_len(QS_STEPS, line_dt=0.3) + 4.0, s_quick),
     "quickstart-code": (term_len(CODE_STEPS, rate=60) + 5.0, s_code), "reproducible": (10.5, s_repro),
-    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "impact": (8.5, s_impact), "learn": (9.0, s_learn), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
+    "wtp-range": (13.5, s_range), "sensitivity": (13.0, s_sensitivity), "survey": (11.0, s_survey), "weighted": (10.5, s_weighted), "ltv": (9.0, s_ltv), "impact": (8.5, s_impact), "learn": (9.0, s_learn), "experiment": (10.0, s_experiment), "switching": (11.0, s_switching), "check": (12.0, s_check), "calibrate": (12.5, s_calib), "markets": (12.5, s_markets), "how-it-works": (11.0, s_how),
     "pmf": (9.0, s_pmf), "profit": (13.5, s_profit), "sweep": (10.0, s_sweep), "fixed-cost": (9.0, s_fixed), "spread": (10.5, s_spread),
     "formats": (term_len(FMT_STEPS, rate=50, line_dt=0.2) + 4.0, s_formats), "features": (9.0, s_features), "limits": (8.5, s_limits),
     "examples": (term_len(EX_STEPS, rate=48, line_dt=0.22) + 4.5, s_examples),

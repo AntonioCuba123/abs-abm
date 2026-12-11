@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const REPO = path.join(__dirname, '..', '..');
-const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens, featureImpact: fimp, learnWtpScale: lwtp } = require(path.join(REPO, 'src', 'simulation'));
+const { runAbsSimulation: run, sweepPrices: sw, sensitivitySweep: sens, featureImpact: fimp, learnWtpScale: lwtp, runPriceExperiment: pexp } = require(path.join(REPO, 'src', 'simulation'));
 const { parseWtpCsv, parseVanWestendorp } = require(path.join(REPO, 'src', 'data'));
 
 const pts = r => r.points.map(p => ({ price: p.price, pmf: p.pmfScore, rev: p.expectedRevenue, profit: p.expectedProfit, be: p.breakEvenUnits, buyers: p.expectedBuyers, net: p.expectedNetProfit, pbe: p.probBreakEven }));
@@ -64,6 +64,12 @@ D.agents = run({ price: 49, numAgents: 40, seed: 3, agentDetailLimit: 40, featur
   const obs = [{ price: 49, buyers: 184, total: 200 }, { price: 69, buyers: 116, total: 200 }];
   const r = lwtp({ observations: obs, wtpRange: [30, 80], seed: 1, simAgents: 8000 });
   D.learn = { obs, priorSd: r.prior.logSd, scale: r.posterior.scale, grid: r.posterior.grid, fit: r.fit };
+}
+
+// Price experiment: three ways of searching for the price on 2000 visitors (WTP $30-80, six prices)
+{
+  const r = pexp({ prices: [30, 40, 50, 60, 70, 80], wtpRange: [30, 80], visitors: 2000, runs: 30, seed: 1 });
+  D.experiment = { best: r.truth.best, truth: r.truth.prices, strategies: r.strategies.map(s => ({ name: s.name, pctOfBest: s.pctOfBest, found: s.found, curve: s.curve, visitorsFor90: s.visitorsFor90 })) };
 }
 
 // Feature impact at $40 (WTP $30-80): offering A, B, C, with D weighing 3x
