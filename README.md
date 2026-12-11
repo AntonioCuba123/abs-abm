@@ -2,8 +2,6 @@
 
 [![CI](https://github.com/AntonioCuba123/prezzio/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/prezzio/actions/workflows/ci.yml)
 
-**[Interactive demo and landing page (in Spanish)](https://abs-abm.acuba0103.workers.dev)**
-
 ![999 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register](docs/story-2-agents.gif)
 
 A price, or the interest rate of a loan, is cheap to change in theory and expensive to get wrong in practice. Surveys take weeks and real tests need customers (or a portfolio) you may not have yet.
