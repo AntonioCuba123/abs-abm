@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Docs
+- README section "Define who you sell to (ICP)": the three persona parameters (`wtpRange`, `featuresNeeded`, `toleranceMultiplier`) with a reproducible example and what each one really does. It documents two engine behaviors: `toleranceMultiplier` does not change the PMF Score (it only splits non-buyers between "maybe" and "no-buy"), and naming fewer than four features completes each agent with catalog features the seller does not offer. `test/icp.test.js` keeps the quoted numbers honest.
+
 ### Added
 - `abs-credit`: sweep the annual rate of a loan and mark the rate with the highest expected profit. Synthetic applicants have a rate they tolerate and a default probability; adverse selection (`--rho`), default loss (`--lgd`), a PD that rises with the rate, a legal cap (`--cap`) and a credit policy (`--max-pd`) are modeled. Library: `src/credit.js` (`sweepRates`, `evaluateRate`, `loanEconomics`, `createApplicants`). Guide: `docs/credit.md`, animation `docs/credit.gif` (scene `credit` in `tools/gifs`). All defaults are illustrative assumptions, not data.
 
