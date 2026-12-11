@@ -1,0 +1,6 @@
+{
+  // Static landing page served by Cloudflare Workers static assets (no Worker code).
+  "name": "abs-abm",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site" }
+}

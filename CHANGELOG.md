@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Docs
+- Landing page in Spanish in `site/` (interactive coin-sorter figure driven by the real engine, 40 s video, honest "not a market study" notice) and a `wrangler.jsonc` to serve it as static assets on Cloudflare Workers. It is not deployed and not part of the npm package.
+
+### Docs
 - Added the `LICENSE` file (MIT, as `package.json` already declared); the README and the video note link to it. The package description is now in English, like the documentation.
 
 ## Unreleased
