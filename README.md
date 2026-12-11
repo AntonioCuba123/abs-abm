@@ -242,7 +242,7 @@ The loan engine is in `src/credit.js` (`sweepRates`, `stressRates`). Full guide,
 
 ## Use it with AI agents
 
-`prezzio-mcp` is an MCP server over stdio. The agent gets four tools and you ask in plain language:
+`prezzio-mcp` is an MCP server over stdio. The agent gets six tools and you ask in plain language:
 
 | Tool | What it answers |
 |---|---|
@@ -250,6 +250,8 @@ The loan engine is in `src/credit.js` (`sweepRates`, `stressRates`). Full guide,
 | `price_check` | What share of customers buys at one price |
 | `rate_sweep` | Which annual rate of a loan earns the most per applicant |
 | `rate_stress` | Which loan rate still earns money under worse conditions |
+| `rate_losses` | How wide the profit is with simulated defaults that can move together |
+| `rate_calibrate` | Fit the loan model to your portfolio by rate band |
 
 The assumptions are required: without them the tool returns an error that tells the agent to ask you instead of guessing.
 
@@ -304,7 +306,7 @@ src/
   data.js           surveys and WTP files (CSV, Gabor-Granger, Van Westendorp)
   cli.js            entry of abs / prezzio        cli/  its commands (price, sweep, check, impact, learn, survey, experiment, practice)
   credit-cli.js     entry of abs-credit / prezzio-credit
-  mcp.js            MCP server (four tools)
+  mcp.js            MCP server (six tools)
   style.js          terminal colors
 docs/               guides, reference and the animations
 examples/           runnable scripts and sample CSV files

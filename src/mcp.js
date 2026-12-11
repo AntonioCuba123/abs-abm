@@ -5,7 +5,8 @@
 // Rule of the house: the user's ASSUMPTIONS (willingness to pay, funding cost, loss given default...) are
 // required inputs and are echoed back in every answer. The agent must ask for them, never invent them.
 const { runMonteCarlo, sweepPrices } = require('./simulation');
-const { sweepRates, stressRates, STRESS_PRESETS, DEFAULTS } = require('./credit');
+const { sweepRates, stressRates, simulateSweep, STRESS_PRESETS, DEFAULTS } = require('./credit');
+const { calibrate } = require('./credit-calibrate');
 
 const SUPPORTED = ['2024-11-05', '2025-03-26', '2025-06-18'];
 const CAVEAT = 'Simulation with synthetic customers and the assumptions listed above. It compares scenarios; it does not predict real sales or defaults. Check the assumptions against real customers or portfolio data.';
@@ -277,6 +278,108 @@ TOOLS.rate_stress = {
         worst: r2(r.columns[j].worst), regret: r2(r.columns[j].regret)
       })),
       caveat: CAVEAT + ' A stress test shows how much the answer moves, not what will happen: it changes funding, risk, loss and adverse selection together and does not model sectors, customers\' revenue or defaults that move together.'
+    };
+  }
+};
+
+// rate_losses: simulated defaults. Same required inputs as rate_sweep, plus the correlation of defaults (an assumption nobody can read off a snapshot).
+const rateRow = x => x && { rate_pct: r2(x.rate * 100), take_up_pct: r2(x.takeUp * 100), expected_profit_per_applicant: r2(x.expectedProfitPerApplicant), mean_profit_per_applicant: r2(x.profitPerApplicant.mean), p5_profit_per_applicant: r2(x.profitPerApplicant.p5), p95_profit_per_applicant: r2(x.profitPerApplicant.p95), share_of_portfolios_that_lose_money_pct: r2(x.probLoss * 100), loans_defaulting_over_the_term_mean_pct: r2(x.defaultShare.mean * 100), loans_defaulting_over_the_term_p95_pct: r2(x.defaultShare.p95 * 100) };
+TOOLS.rate_losses = {
+  description: 'Simulated defaults for a loan rate: instead of charging every loan its average default probability, builds many portfolios in which each loan defaults or not, and reports the mean, the 5th and 95th percentile (a bad year) of the profit per applicant, the share of portfolios that lose money, and the best rate by mean and by P5. default_correlation says how much defaults move together through a shared shock: it does not change the expected loss, only its spread. REQUIRES the same user assumptions as rate_sweep plus default_correlation (0 = independent; a snapshot of a portfolio does not measure it, so ask the user, and if they have no figure run several values such as 0, 0.1 and 0.3 and say they are illustrative). The tail can change the choice: say so when tail_changes_the_rate is true. One shared shock for one period, not a path through time.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ...TOOLS.rate_sweep.inputSchema.properties,
+      default_correlation: { type: 'number', description: 'How much defaults move together, 0 to 0.99 (0 = independent). The user\'s assumption: it is not measured by a snapshot of a portfolio' },
+      sim_runs: { type: 'integer', description: 'Simulated portfolios (default 300, at most 2000)' }
+    },
+    required: [...TOOLS.rate_sweep.inputSchema.required, 'default_correlation']
+  },
+  run(a) {
+    const { minR, maxR, funding, lgd, rmin, rmaxTop, o } = rateInputs(a);
+    const corr = num(a, 'default_correlation', { required: true, min: 0, max: 0.99 });
+    const simRuns = num(a, 'sim_runs', { min: 1, max: 2000, integer: true }) ?? 300;
+    const nRates = Math.floor((maxR - minR) / (o.step * 100) + 1e-9) + 1;
+    if (nRates * simRuns * o.numAgents > 4e8) throw new InputError(`Too heavy: ${nRates} rates x ${simRuns} portfolios x ${o.numAgents} applicants. Use a larger step_pct, fewer sim_runs or fewer agents.`);
+    delete o.runs;
+    let r;
+    try { r = simulateSweep(minR / 100, maxR / 100, { ...o, simRuns, defaultCorrelation: corr }); } catch (e) { throw new InputError(e.message); }
+    const warnings = [];
+    if (!r.profitable) warnings.push('No rate in the range is profitable on average under these assumptions.');
+    if (r.tailChangesTheRate) warnings.push('The tail changes the choice: the rate that is best on average is not the one that holds up best in a bad year.');
+    warnings.push('default_correlation is an assumption: a snapshot of a portfolio does not measure it. Show how the answer moves with a few values.');
+    const eff = { amount: DEFAULTS.amount, termMonths: DEFAULTS.termMonths, opexPerLoan: DEFAULTS.opexPerLoan, pdMedian: DEFAULTS.pdMedian, rho: DEFAULTS.rho, ...o };
+    return {
+      assumptions: {
+        provided_by_user: { funding_cost_pct: funding, lgd_pct: lgd, applicants_accept_rates_pct: [rmin, rmaxTop], default_correlation: corr },
+        defaults_in_effect_check_them: { amount: eff.amount, term_months: eff.termMonths, opex_per_loan: eff.opexPerLoan, pd_median_pct: r2(eff.pdMedian * 100), rho: eff.rho, rate_cap_pct: a.rate_cap_pct ?? null, max_pd_pct: a.max_pd_pct ?? null },
+        simulated_portfolios: simRuns, applicants_per_portfolio: o.numAgents, seed: o.seed
+      },
+      best_by_mean: rateRow(r.optimalByMean),
+      best_by_p5_a_bad_year: rateRow(r.optimalByP5),
+      tail_changes_the_rate: r.tailChangesTheRate,
+      profitable: r.profitable,
+      warnings,
+      rows: r.rows.map(rateRow),
+      caveat: CAVEAT + ' Defaults move together through ONE shared shock for ONE period: it is not a path through time. The share of loans defaulting is over the whole term, not 12 months.'
+    };
+  }
+};
+
+// rate_calibrate: fit to aggregates by rate band. The dispersion of risk and the default-vs-rate slope cannot be identified from aggregates: they are required, user assumptions.
+TOOLS.rate_calibrate = {
+  description: 'Fit the loan-rate model to a portfolio from AGGREGATES by rate band (no loan-level data): for each rate band really offered, how many applied, how many took the loan and how many of those defaulted within 12 months. Estimates the acceptance range, the median default probability and rho, with standard errors, and returns inputs ready for rate_sweep, rate_stress and rate_losses. Aggregates identify the acceptance range well but NOT the dispersion of risk, the slope of default against the rate and rho separately, so pd_sigma and pd_sensitivity are REQUIRED assumptions (ask the user; if they have none, call it several times with different values and say the estimates move). The result includes how the median and rho move when those assumptions change. Check fit_ok: when false the model does not reproduce the bands and the estimates must not be used. Assumes the applicants in each band are comparable: if the user priced by risk, rho is not reliable. It is a fit, not a forecast.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      bands: {
+        type: 'array',
+        description: 'At least 4 rate bands with different rates, from the user\'s portfolio',
+        items: {
+          type: 'object',
+          properties: {
+            rate_pct: { type: 'number', description: 'Annual rate of the band, in % (14 for 14%, not 0.14)' },
+            applicants: { type: 'integer', description: 'Applicants offered this rate' },
+            booked: { type: 'integer', description: 'Of them, how many took the loan' },
+            defaulted: { type: 'integer', description: 'Of those booked, how many defaulted within 12 months' }
+          },
+          required: ['rate_pct', 'applicants', 'booked', 'defaulted']
+        }
+      },
+      pd_sigma: { type: 'number', description: `ASSUMED dispersion of default risk across applicants, 0 to 3 (library default ${DEFAULTS.pdSigma}); aggregates cannot estimate it` },
+      pd_sensitivity: { type: 'number', description: `ASSUMED rise of default probability per +10 points of rate, as a fraction (library default ${DEFAULTS.pdSensitivity}); rho is estimated given it` },
+      max_pd_pct: { type: 'number', description: 'The user\'s policy: applicants above this default probability, %, were rejected (default: everyone approved)' }
+    },
+    required: ['bands', 'pd_sigma', 'pd_sensitivity']
+  },
+  run(a) {
+    if (!Array.isArray(a.bands)) throw new InputError('Missing required input "bands": the user\'s portfolio by rate band. Ask the user for it instead of guessing.');
+    const sigma = num(a, 'pd_sigma', { required: true, min: 0, max: 3 });
+    const sens = num(a, 'pd_sensitivity', { required: true, min: 0, max: 2 });
+    const maxPd = num(a, 'max_pd_pct', { min: 0, max: 100, exclusiveMin: true });
+    const data = a.bands.map((b, i) => {
+      if (!b || typeof b !== 'object') throw new InputError(`band ${i + 1} must be an object`);
+      for (const k of ['rate_pct', 'applicants', 'booked', 'defaulted']) num(b, k, { required: true, min: 0, integer: k !== 'rate_pct' });
+      return { rate: b.rate_pct / 100, applicants: b.applicants, booked: b.booked, defaulted: b.defaulted };
+    });
+    if (data.length && Math.max(...data.map(d => d.rate)) < 0.01) throw new InputError('The rates look like fractions (0.14): rate_pct is in % (14 for 14%)');
+    const r = calibrate(data, { pdSigma: sigma, pdSensitivity: sens, maxPd: maxPd === undefined ? undefined : maxPd / 100 });
+    const fitOk = r.deviance <= r.df + 3 * Math.sqrt(2 * r.df);
+    const P = r.params, pr = (k, f) => ({ value: f(P[k].value), standard_error: P[k].se === null ? null : f(P[k].se), weak: P[k].weak });
+    const warnings = [];
+    if (!fitOk) warnings.push('The model does NOT reproduce these bands (deviance well above its degrees of freedom): do not use the estimates.');
+    for (const k of ['pdMedian', 'rho']) if (P[k].weak) warnings.push(`${k} is poorly identified by these data (standard error as large as half its value, or not computable).`);
+    warnings.push('Aggregates do not separate the dispersion of risk, the slope of default against the rate and rho: the estimates depend on pd_sigma and pd_sensitivity (see sensitivity_to_assumptions). It assumes the applicants in each band are comparable; if rates followed risk, rho is not reliable.');
+    return {
+      assumptions: { provided_by_user: { pd_sigma: sigma, pd_sensitivity: sens, max_pd_pct: maxPd === undefined ? 'approve everyone' : maxPd }, bands: data.length },
+      estimated: { acceptance_range_pct: [r2(P.rmaxLo.value * 100), r2(P.rmaxHi.value * 100)], acceptance_range_standard_errors_pct: [P.rmaxLo.se === null ? null : r2(P.rmaxLo.se * 100), P.rmaxHi.se === null ? null : r2(P.rmaxHi.se * 100)], pd_median_pct: pr('pdMedian', x => r2(x * 100)), rho: pr('rho', r2) },
+      fit_ok: fitOk,
+      deviance: r2(r.deviance), degrees_of_freedom: r.df,
+      fit_by_band: r.fitByBand.map(b => ({ rate_pct: r2(b.rate * 100), take_up_pct: { observed: r2(b.observedTakeUp * 100), fitted: r2(b.fittedTakeUp * 100) }, default_pct: { observed: b.observedDefault === null ? null : r2(b.observedDefault * 100), fitted: r2(b.fittedDefault * 100) } })),
+      sensitivity_to_assumptions: r.profile.map(x => ({ pd_sigma: x.pdSigma, pd_sensitivity: x.pdSensitivity, pd_median_pct: r2(x.pdMedian * 100), rho: r2(x.rho), deviance: r2(x.deviance) })),
+      inputs_for_rate_tools: fitOk ? { rmax_min_pct: r2(P.rmaxLo.value * 100), rmax_max_pct: r2(P.rmaxHi.value * 100), pd_median_pct: r2(P.pdMedian.value * 100), rho: r2(P.rho.value) } : null,
+      warnings,
+      caveat: 'A fit to aggregates, not a forecast: it says the model can describe the bands given, not that it predicts the next ones. The loan amount, term, funding cost, loss given default and cost per loan are not estimated: they remain the user\'s assumptions.'
     };
   }
 };

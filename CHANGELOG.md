@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added (MCP)
+- **MCP tools `rate_losses` and `rate_calibrate`.** An agent can now run simulated defaults (`abs-credit losses`) and fit the model to a portfolio by rate band (`abs-credit calibrate`). Both follow the server's rule that the user's assumptions are required: `rate_losses` requires `default_correlation`, `rate_calibrate` requires `pd_sigma` and `pd_sensitivity`, because aggregates cannot identify them. `rate_calibrate` reports `fit_ok` and gives no inputs for the other tools when the model does not reproduce the bands; its `inputs_for_rate_tools` feed `rate_sweep`, `rate_stress` and `rate_losses`. `rate_losses` refuses runs that would be too heavy. `test/mcp.test.js` checks both against the engine.
+
 ### Fixed (credit review)
 - **`abs-credit calibrate` no longer says the model reproduces the bands when it does not.** The fit sentence was fixed text; it now compares the deviance with its degrees of freedom and says the estimates must not be used when the fit is poor.
 - **`calibrate` refuses rates written as fractions** (`0.14`) instead of reading them as 0.14% and returning meaningless numbers.
