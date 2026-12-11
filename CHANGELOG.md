@@ -5,6 +5,9 @@
 ### Added (credit)
 - **`docs/credit-b2b-vehicle.md`: a worked credit case, vehicle loans to businesses.** Three exercises with the existing `abs-credit` (rate and adverse selection, loan size and loss, stress), compared by profit over the amount lent, with what the simulator does not model. It names the official sources to check (SBS, BCRP, SUNARP) as pointers only: identified, not reviewed, and no limit copied. `test/credit-b2b.test.js` pins every number and command on the page.
 
+### Added (MCP)
+- **`rate_stress`, the MCP tool for `abs-credit stress`.** Same required assumptions as `rate_sweep`, plus your own `scenarios` (shifts with `add`, `mul` or `set`) or the illustrative `presets`. The answer gives each scenario's best rate, the profit of every rate in every scenario, the best worst case (null when no rate earns money in all of them) and the least regret, and flags the presets as the tool's choice, not the user's. `rate_sweep` and `rate_stress` share one input parser.
+
 ### Added (credit stress)
 - **`abs-credit stress <min> <max>`: which rate holds up under worse conditions?** The same sweep under the base assumptions and under scenarios that SHIFT them (`--scenarios adverse,severe` or your own `--scenario "name:funding=+3,pd=x2,lgd=+0.15,rho=+0.2"`), with the best worst case and the least regret across them, like `--wtp-grid` for prices. If no rate earns money in every scenario it says so instead of offering the trivial "do not lend" rate. The presets are illustrative and labeled as such in the output. Library: `stressRates`. `test/stress.test.js`; the presets reproduce the numbers of `docs/credit-b2b-vehicle.md`.
 

@@ -12,8 +12,11 @@ Two ways, depending on what your agent can do:
 | `price_sweep` | Which price maximizes revenue, and which maximizes profit | `wtp_min`, `wtp_max`, `min_price`, `max_price` |
 | `price_check` | What share of customers buys at one price | `price`, `wtp_min`, `wtp_max` |
 | `rate_sweep` | Which annual rate of a loan earns the most per applicant | `min_rate_pct`, `max_rate_pct`, `funding_cost_pct`, `lgd_pct`, `rmax_min_pct`, `rmax_max_pct` |
+| `rate_stress` | Which loan rate still earns money under worse conditions | the same as `rate_sweep`, plus your own `scenarios` (or the illustrative `presets`) |
 
 The assumptions are **required**: without them the tool returns an error that tells the agent to ask you instead of guessing. Every answer repeats the assumptions used (for the loan rate, separating what you gave from the defaults in effect) and ends with a caveat. It warns when the best point sits at the edge of the range tested.
+
+`rate_stress` takes scenarios that **shift** your assumptions (`{"name": "fuel", "funding_cost_pct": {"add": 2}, "pd_median_pct": {"mul": 1.5}}`). If you give none it uses the presets `adverse` and `severe`, which are illustrative and are flagged as such in the answer: the agent should ask you which conditions you fear. If no rate earns money in every scenario, the answer says so.
 
 Try it by hand, without any agent:
 
