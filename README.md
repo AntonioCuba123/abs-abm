@@ -14,13 +14,13 @@ It is for a **new idea**, for a **running business** that wants to raise, lower 
 
 ## Try it
 
-With Node.js 14+, nothing to install:
+The package is not published on npm yet. Clone the repo (Node.js 14+):
 
 ```bash
-npx abs-abm 49 --seed 8
+git clone https://github.com/AntonioCuba123/abs-abm
+cd abs-abm
+node src/cli.js 49 --seed 8
 ```
-
-Or install it (`npm install -g abs-abm`) and type `abs 49 --seed 8`. To work on the code, clone the repository and run `node src/cli.js 49 --seed 8`.
 
 ```
 Price: $49
@@ -31,7 +31,7 @@ Expected revenue per potential customer: $31.03
 (Seed 8: the result is reproducible)
 ```
 
-The **PMF Score** is the share of agents who buy. Multiply by the price and you get revenue; add `--cost 20` and you get profit. The same seed always gives the same result. (Installed globally you type `abs 49`; from a clone, `npm link` does the same.)
+The **PMF Score** is the share of agents who buy. Multiply by the price and you get revenue; add `--cost 20` and you get profit. The same seed always gives the same result. (With `npm link` you can type `abs 49` directly.)
 
 ## How to use it in five steps
 

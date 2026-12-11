@@ -3,11 +3,6 @@
 ## Unreleased
 
 ### Docs
-- The README and the library guide now explain how to use the npm package: `npx abs-abm 49`, `npm install -g abs-abm` and `require('abs-abm')`. (To merge right before publishing the package.)
-
-## Unreleased
-
-### Docs
 - Added the `LICENSE` file (MIT, as `package.json` already declared); the README and the video note link to it. The package description is now in English, like the documentation.
 
 ## Unreleased
