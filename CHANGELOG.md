@@ -6,6 +6,10 @@
 - **`abs learn --observed "49:31/200,59:22/190"`** and `learnWtpScale()`: Bayesian learning of how far real willingness to pay is from your assumption. One unknown (a multiplier on every WTP) with a normal prior on its log (`--prior-sd`), updated by the binomial likelihood of each real result. Reports the posterior and credible interval, a fit check per observation (does the shape of your assumed distribution still fit?), and with `abs learn MIN MAX` the predicted share of buyers and revenue (or profit, with `--cost`) per price with credible bands and the probability that each price is the best. Table, json and csv output; `observed` and `priorSd` in `--config`.
 - **`tools/anchors/anchors.js`**: turns a JSON or CSV file of observed shelf prices into an `abs --config` file, offline: `--use incumbent` (median price of comparable products as `incumbentPrice`) or `--use wtp-grid` (P10-P90, P25-P75, P50-P90 scenarios for `--wtp-grid`). Reads sizes from product names, drops ambiguous packs, keeps the latest snapshot per product and store.
 
+### Docs
+- **README restructured**: the README is now a short entry point (what it is, a 30-second try, a five-step flow, a "which command do I use?" table, and what it does not do). The detail moved to guides in `docs/`: concepts, pricing, calibration, the market, subscriptions, library, reference (with the generated `abs --help`), assumptions (what you assume with each command and how to verify it), limitations and development. Only the main GIFs are shown; the others stay in `docs/`.
+- A test checks that every link, image and anchor in the README and the guides resolves, that `docs/reference.md` matches `abs --help`, and that the README stays under 200 lines.
+
 ## 2.9.0
 
 ### New

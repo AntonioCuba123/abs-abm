@@ -1110,6 +1110,31 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(failsB('learn', '--observed', '49:1/5', '--agents', '100').includes('between 500 and 100000'));
 }
 
+// ---- Documentation: links, images and the reference stay in sync ----
+{
+  const fsd = require('fs'), pathd = require('path'), { spawnSync } = require('child_process');
+  const root = pathd.join(__dirname, '..');
+  const slugOf = h => h.replace(/`/g, '').toLowerCase().replace(/[^\w\- ]/g, '').replace(/ /g, '-');
+  const files = ['README.md', ...fsd.readdirSync(pathd.join(root, 'docs')).filter(f => f.endsWith('.md')).map(f => 'docs/' + f)];
+  for (const f of files) {
+    const text = fsd.readFileSync(pathd.join(root, f), 'utf8');
+    for (const m of text.matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)) {
+      const url = m[1];
+      if (/^https?:/.test(url)) continue;
+      const [rel, anchor] = url.split('#');
+      const target = rel ? pathd.join(root, pathd.dirname(f), rel) : pathd.join(root, f);
+      assert.ok(fsd.existsSync(target), `${f}: "${url}" points to a file that does not exist`);
+      if (anchor && target.endsWith('.md')) {
+        const heads = fsd.readFileSync(target, 'utf8').split('\n').filter(l => /^#{1,6} /.test(l)).map(l => slugOf(l.replace(/^#+ /, '')));
+        assert.ok(heads.includes(anchor), `${f}: "${url}" points to a heading that does not exist`);
+      }
+    }
+  }
+  const help = spawnSync(process.execPath, [pathd.join(root, 'src', 'cli.js'), '--help'], { encoding: 'utf8' }).stdout.trim();
+  assert.ok(fsd.readFileSync(pathd.join(root, 'docs', 'reference.md'), 'utf8').includes(help), 'docs/reference.md must contain the current output of abs --help (regenerate it when you change the options)');
+  assert.ok(fsd.readFileSync(pathd.join(root, 'README.md'), 'utf8').split('\n').length <= 200, 'the README is an entry point: keep it short and put the detail in docs/');
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

@@ -1,0 +1,16 @@
+# Documentation
+
+Start with the [main README](../README.md): the five-step flow and the table "Which command do I use?".
+
+| Guide | What it covers |
+|---|---|
+| [Concepts](concepts.md) | How the synthetic customers decide, what a result contains, how to read the PMF Score |
+| [Pricing](pricing.md) | Price sweeps, revenue and profit, fixed costs and break-even, spread, output formats |
+| [Calibration](calibration.md) | The WTP assumption, sensitivity grid, survey answers, Gabor-Granger and Van Westendorp, checking against a real conversion, learning from real results (Bayesian), shelf prices as anchors |
+| [The market](market.md) | Skewed WTP and segments, competition as a switching cost, features, weights and must-haves, feature impact |
+| [Subscriptions](subscriptions.md) | Churn, lifetime value, CAC and payback |
+| [Library](library.md) | Using it from Node.js |
+| [Reference](reference.md) | Every command and option |
+| [Assumptions](assumptions.md) | What you assume with each command, and what to verify with real customers |
+| [Limitations](limitations.md) | Where the model stops |
+| [Development](development.md) | Examples and tests |
