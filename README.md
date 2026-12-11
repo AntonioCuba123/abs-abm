@@ -1,6 +1,6 @@
-# abs-abm: Rehearse your price or your loan rate before you launch
+# prezzio: Rehearse your price or your loan rate before you launch
 
-[![CI](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml)
+[![CI](https://github.com/AntonioCuba123/prezzio/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/prezzio/actions/workflows/ci.yml)
 
 **[Interactive demo and landing page (in Spanish)](https://abs-abm.acuba0103.workers.dev)**
 
@@ -11,10 +11,10 @@ A price, or the interest rate of a loan, is cheap to change in theory and expens
 - **Price.** Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product.
 - **Interest rate of a loan.** Too low and you lend at a loss once funding costs and defaults are counted. Too high and the **good borrowers leave first**: the riskiest applicants tolerate the highest rates, so the loans you do book are riskier (adverse selection). You find out months later, in the portfolio.
 
-**abs-abm** lets you rehearse first. It creates synthetic customers or applicants and sweeps the variable you control:
+**prezzio** lets you rehearse first. It creates synthetic customers or applicants and sweeps the variable you control:
 
-- **`abs`** (price): each customer has a **willingness to pay (WTP)**, some **features they need** and a **tolerance**. It tells you who would buy at each price, the price that maximizes **revenue** and the one that maximizes **profit**.
-- **`abs-credit`** (loan rate): each applicant has the **highest rate they would accept** and a **default probability**. It tells you the annual rate that maximizes expected **profit** after funding cost and default loss, and how the risk of the booked loans changes as the rate goes up.
+- **`prezzio`** (price; also installed as `abs`): each customer has a **willingness to pay (WTP)**, some **features they need** and a **tolerance**. It tells you who would buy at each price, the price that maximizes **revenue** and the one that maximizes **profit**.
+- **`prezzio-credit`** (loan rate; also `abs-credit`): each applicant has the **highest rate they would accept** and a **default probability**. It tells you the annual rate that maximizes expected **profit** after funding cost and default loss, and how the risk of the booked loans changes as the rate goes up.
 
 In both, it shows how much the answer moves if your assumptions are wrong and what to verify with real data. Command line and library, no dependencies, just Node.js.
 
@@ -27,8 +27,8 @@ It is for a **new idea**, for a **running business** that wants to raise, lower 
 The package is not published on npm yet. Clone the repo (Node.js 14+):
 
 ```bash
-git clone https://github.com/AntonioCuba123/abs-abm
-cd abs-abm
+git clone https://github.com/AntonioCuba123/prezzio
+cd prezzio
 node src/cli.js 49 --seed 8
 ```
 

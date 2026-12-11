@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- **The project is now called `prezzio`** (it was `abs-abm`). The package, the repository URLs in `package.json`, the docs, the landing page and the video use the new name. The commands are `prezzio` and `prezzio-credit`; `abs` and `abs-credit` keep working as aliases, so nothing existing breaks. The old repository URL redirects once the repository is renamed on GitHub. The Cloudflare Worker name (`wrangler.jsonc`) is unchanged until the site is deployed under the new name.
+
 ### Added (decision rules)
 - `--tolerance-pct N` / `tolerancePct`: the "maybe" band as a percentage over each customer's WTP, easier to explain than the dollar tolerance. Only moves customers between "maybe" and "no-buy".
 - `--wtp-by-coverage` / `coverageScalesWtp`: value the product at WTP x coverage, so covering half of what a customer needs makes it worth half to them. An assumption, off by default; needs `--features`.

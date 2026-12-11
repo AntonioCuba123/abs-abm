@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>abs-abm · Ensaya tu precio o tu tasa antes de lanzarlos</title>
+<title>prezzio · Ensaya tu precio o tu tasa antes de lanzarlos</title>
 <meta name="description" content="Simula a tus clientes o postulantes y mira qué precio, o qué tasa de un crédito, deja más y cuánto puede variar esa respuesta según tus supuestos. Código abierto, sin dependencias.">
 <meta name="color-scheme" content="dark light">
 <style>
@@ -102,9 +102,9 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
 
 <main>
 <header>
-  <div class="kicker">abs-abm · simulación de precios y de tasas de crédito</div>
+  <div class="kicker">prezzio · simulación de precios y de tasas de crédito</div>
   <h1>Ensaya tu precio o tu tasa <em>antes de lanzarlos</em></h1>
-  <p class="lead">Un precio muy bajo cede margen y uno muy alto deja sin ventas. Con la tasa de un crédito pasa algo parecido: si es muy alta, se van primero los buenos pagadores. abs-abm simula a tus clientes o postulantes y muestra <strong>qué precio o tasa deja más</strong> y <strong>cuánto puede variar esa respuesta</strong> según tus supuestos.</p>
+  <p class="lead">Un precio muy bajo cede margen y uno muy alto deja sin ventas. Con la tasa de un crédito pasa algo parecido: si es muy alta, se van primero los buenos pagadores. prezzio simula a tus clientes o postulantes y muestra <strong>qué precio o tasa deja más</strong> y <strong>cuánto puede variar esa respuesta</strong> según tus supuestos.</p>
   <div class="btns">
     <a class="cta" href="#demo">Ver la demo de precios ↓</a>
     <a class="cta ghost" href="#credito">Ver tasas de crédito</a>
@@ -144,7 +144,7 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
     <div class="legend"><span><i style="background:var(--blue)"></i>Ingresos por cliente</span><span><i style="background:var(--acc)"></i>Ganancia por cliente</span></div>
     <svg id="chart" viewBox="0 0 640 250" role="img" aria-label="Curvas de ingreso y ganancia por cliente según el precio"></svg>
     <p class="insight" id="insight"></p>
-    <p class="small">Simulación con tu supuesto, no una predicción de ventas. Datos del motor real de abs-abm: 50 corridas de 1,000 clientes simulados por precio. Observa que el precio con más ingresos <strong>no es</strong> el de mayor ganancia.</p>
+    <p class="small">Simulación con tu supuesto, no una predicción de ventas. Datos del motor real de prezzio: 50 corridas de 1,000 clientes simulados por precio. Observa que el precio con más ingresos <strong>no es</strong> el de mayor ganancia.</p>
   </div>
 </section>
 
@@ -156,7 +156,7 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
     <div class="card"><h3>Encuestar</h3><p>Toma semanas y entrega un rango de lo que la gente dice que pagaría, no una comparación de cuál precio deja más.</p></div>
     <div class="card"><h3>Probar con clientes (A/B)</h3><p>Requiere clientes que quizá aún no tienes, y cada precio poco adecuado que pruebas se paga con ventas reales.</p></div>
   </div>
-  <p class="sub" style="margin-top:18px"><strong>abs-abm no reemplaza a los clientes reales.</strong> Ayuda a elegir cuáles dos o tres precios conviene probar con ellos.</p>
+  <p class="sub" style="margin-top:18px"><strong>prezzio no reemplaza a los clientes reales.</strong> Ayuda a elegir cuáles dos o tres precios conviene probar con ellos.</p>
 </section>
 
 <section>
@@ -179,7 +179,7 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:14px;text-align:center}
     <div class="card yes"><h3>Sí</h3><ul><li>Compara escenarios y marca el precio óptimo por ingresos y por ganancia.</li><li>Te dice cuánto cambia la respuesta si tu supuesto es otro.</li><li>Da un rango (P10 / P50 / P90), no una cifra falsamente exacta.</li><li>Te indica qué validar con clientes reales.</li></ul></div>
     <div class="card no"><h3>No</h3><ul><li>No predice ventas: lo que cuenta es tu supuesto de disposición a pagar.</li><li>No ajusta tu historial de compras.</li><li>No modela competidores que reaccionan, ni estacionalidad.</li><li>No sustituye hablar con clientes.</li></ul></div>
   </div>
-  <p class="small">Lista completa: <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/limitations.md">limitaciones</a> y <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/assumptions.md">supuestos de cada comando</a>.</p>
+  <p class="small">Lista completa: <a href="https://github.com/AntonioCuba123/prezzio/blob/main/docs/limitations.md">limitaciones</a> y <a href="https://github.com/AntonioCuba123/prezzio/blob/main/docs/assumptions.md">supuestos de cada comando</a>.</p>
 </section>
 
 <section id="credito">
@@ -199,7 +199,7 @@ Best rate by profit: 35.0% -&gt; 617.89 per applicant, take-up 62.4%, avg PD of 
     <img class="gif" src="credit-es.gif" alt="Barras de ganancia por tasa: al subir la tasa, menos gente toma el crédito y el riesgo de los créditos otorgados sube" loading="lazy" width="1280" height="720">
   </div>
   <p class="small">Salida del CLI en inglés (<code>take-up</code>: proporción de postulantes que toma el crédito; <code>avg PD</code>: probabilidad media de impago de los créditos otorgados). Debajo, la misma tabla animada.</p>
-  <p class="warn" style="margin-top:16px"><strong>Solo supuestos ilustrativos.</strong> La tolerancia a la tasa, el riesgo y la pérdida por impago son entradas mías, no datos. No hay todavía calibración con cartera real y el modelo es de un período y un producto. <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/credit.md">Guía de crédito</a>.</p>
+  <p class="warn" style="margin-top:16px"><strong>Solo supuestos ilustrativos.</strong> La tolerancia a la tasa, el riesgo y la pérdida por impago son entradas mías, no datos. No hay todavía calibración con cartera real y el modelo es de un período y un producto. <a href="https://github.com/AntonioCuba123/prezzio/blob/main/docs/credit.md">Guía de crédito</a>.</p>
 </section>
 
 <section>
@@ -208,11 +208,11 @@ Best rate by profit: 35.0% -&gt; 617.89 per applicant, take-up 62.4%, avg PD of 
   <div class="fig">
     <iframe id="fig" title="Máquina clasificadora: cada moneda es un cliente simulado; el precio cambia con el cursor y las monedas caen en compra, quizá o no compra" src="figura.html" loading="lazy"></iframe>
   </div>
-  <p class="cap">Los números vienen del motor real de abs-abm. En el móvil, desliza para cambiar el precio.</p>
+  <p class="cap">Los números vienen del motor real de prezzio. En el móvil, desliza para cambiar el precio.</p>
   <details><summary>Ver el video de 40 segundos</summary>
     <video controls preload="none" playsinline>
-      <source src="abs-abm-es-40s.mp4" type="video/mp4">
-      <track kind="subtitles" src="abs-abm-es-40s.vtt" srclang="es" label="Español" default>
+      <source src="prezzio-es-40s.mp4" type="video/mp4">
+      <track kind="subtitles" src="prezzio-es-40s.vtt" srclang="es" label="Español" default>
     </video>
   </details>
 </section>
@@ -221,7 +221,7 @@ Best rate by profit: 35.0% -&gt; 617.89 per applicant, take-up 62.4%, avg PD of 
   <h2>Pruébalo con tu caso en un minuto</h2>
   <p class="sub">Node.js 14 o superior, sin instalar dependencias. El paquete aún no está en npm: se clona el repositorio.</p>
   <div class="cmd">
-    <pre id="c1">git clone https://github.com/AntonioCuba123/abs-abm && cd abs-abm
+    <pre id="c1">git clone https://github.com/AntonioCuba123/prezzio && cd prezzio
 node src/cli.js sweep 3 10 --step 0.25 --wtp 3,8 --cost 1.5 --seed 1 --agents 1000 --runs 50</pre>
     <button class="copy" data-target="c1" type="button">Copiar</button>
   </div>
@@ -229,7 +229,7 @@ node src/cli.js sweep 3 10 --step 0.25 --wtp 3,8 --cost 1.5 --seed 1 --agents 10
 <pre>Price that maximizes revenue:  $4  ($3.20 per potential customer)
 Price that maximizes profit:   $4.75  ($2.11 per potential customer)
 Spread at $4.75 (profit per potential customer): P10 $2.04 · P50 $2.10 · P90 $2.17</pre>
-  <p class="small">Ahora cambia <code>--wtp 3,8</code> por lo que crees que pagan tus clientes y <code>--cost</code> por tu costo. Todas las opciones: <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/reference.md">referencia</a>.</p>
+  <p class="small">Ahora cambia <code>--wtp 3,8</code> por lo que crees que pagan tus clientes y <code>--cost</code> por tu costo. Todas las opciones: <a href="https://github.com/AntonioCuba123/prezzio/blob/main/docs/reference.md">referencia</a>.</p>
 </section>
 
 <section class="final">
@@ -237,16 +237,16 @@ Spread at $4.75 (profit per potential customer): P10 $2.04 · P50 $2.10 · P90 $
   <p class="sub">Un minuto de simulación sirve para elegir qué precios o tasas probar con clientes reales.</p>
   <div class="btns">
     <a class="cta" href="#empezar">Ver el comando</a>
-    <a class="cta ghost" href="https://github.com/AntonioCuba123/abs-abm/issues/new?title=Quiero%20probar%20abs-abm%20con%20mi%20caso&amp;body=Qu%C3%A9%20vendo%3A%0APrecio%20actual%3A%0AQu%C3%A9%20estoy%20pensando%20cambiar%3A%0A">Cuéntame tu caso en una issue</a>
+    <a class="cta ghost" href="https://github.com/AntonioCuba123/prezzio/issues/new?title=Quiero%20probar%20prezzio%20con%20mi%20caso&amp;body=Qu%C3%A9%20vendo%3A%0APrecio%20actual%3A%0AQu%C3%A9%20estoy%20pensando%20cambiar%3A%0A">Cuéntame tu caso en una issue</a>
   </div>
   <p class="small">La issue es pública: no pongas datos privados.</p>
 </section>
 
 <footer>
-  Licencia <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/LICENSE">MIT</a> ·
-  <a href="https://github.com/AntonioCuba123/abs-abm">Código</a> ·
-  <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/limitations.md">Limitaciones</a> ·
-  <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/assumptions.md">Supuestos</a>
+  Licencia <a href="https://github.com/AntonioCuba123/prezzio/blob/main/LICENSE">MIT</a> ·
+  <a href="https://github.com/AntonioCuba123/prezzio">Código</a> ·
+  <a href="https://github.com/AntonioCuba123/prezzio/blob/main/docs/limitations.md">Limitaciones</a> ·
+  <a href="https://github.com/AntonioCuba123/prezzio/blob/main/docs/assumptions.md">Supuestos</a>
 </footer>
 </main>
 

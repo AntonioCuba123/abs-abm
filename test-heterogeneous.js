@@ -1,4 +1,4 @@
-// Heterogeneous agents simulation for abs-abm
+// Heterogeneous agents simulation for prezzio
 // Tipos de usuarios con diferentes perfiles de WTP y tolerancia
 
 const types = [

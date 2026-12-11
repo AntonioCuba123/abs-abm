@@ -1,9 +1,11 @@
 {
-  "name": "abs-abm",
+  "name": "prezzio",
   "version": "2.11.0",
   "description": "Agent-based simulator: explore price, cost, feature and retention scenarios, and the annual rate of a loan, with synthetic customers and applicants",
   "main": "src/simulation.js",
   "bin": {
+    "prezzio": "src/cli.js",
+    "prezzio-credit": "src/credit-cli.js",
     "abs": "src/cli.js",
     "abs-credit": "src/credit-cli.js"
   },
@@ -15,11 +17,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AntonioCuba123/abs-abm.git"
+    "url": "git+https://github.com/AntonioCuba123/prezzio.git"
   },
-  "homepage": "https://github.com/AntonioCuba123/abs-abm#readme",
+  "homepage": "https://github.com/AntonioCuba123/prezzio#readme",
   "bugs": {
-    "url": "https://github.com/AntonioCuba123/abs-abm/issues"
+    "url": "https://github.com/AntonioCuba123/prezzio/issues"
   },
   "scripts": {
     "test": "node test/test.js && node test/credit.test.js && node test/icp.test.js && node test/rules.test.js",

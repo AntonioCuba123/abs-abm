@@ -50,7 +50,7 @@ Run `abs-credit --help` for every option and its default.
 ## From Node.js
 
 ```js
-const { sweepRates } = require('abs-abm/src/credit');
+const { sweepRates } = require('prezzio/src/credit');
 const r = sweepRates(0.15, 0.70, { step: 0.01, runs: 20, seed: 1, fundingCost: 0.09, lgd: 0.7 });
 r.optimalByProfit;   // { rate, takeUp, avgPd, profitPerApplicant, ... }
 r.optimumAtEdge;     // true if the best rate is at the edge of the range: widen it

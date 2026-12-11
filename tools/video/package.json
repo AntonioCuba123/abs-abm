@@ -1,11 +1,11 @@
 {
-  "name": "abs-abm-video",
+  "name": "prezzio-video",
   "private": true,
   "description": "Maintainer tooling (not part of the npm package): renders the landing video with Remotion from real engine numbers.",
   "scripts": {
     "gather": "node gather.js",
     "studio": "remotion studio src/index.js",
-    "render": "node gather.js && remotion render src/index.js Main out/abs-abm-es-40s.mp4"
+    "render": "node gather.js && remotion render src/index.js Main out/prezzio-es-40s.mp4"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.549",

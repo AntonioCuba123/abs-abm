@@ -26,7 +26,7 @@ MUTED = (169, 166, 161); SOFT = (117, 114, 110); ACC = (123, 147, 255); LINK = (
 GRN = (143, 179, 148); AMB = (217, 169, 95); PUR = (169, 147, 204); RED = (208, 128, 107); BLU = (134, 165, 196)
 
 # ---------------------------------------------------------------- data
-DATA_PATH = os.path.join(tempfile.gettempdir(), "abs-abm-gif-data.json")
+DATA_PATH = os.path.join(tempfile.gettempdir(), "prezzio-gif-data.json")
 subprocess.run(["node", os.path.join(HERE, "gather.js"), DATA_PATH], check=True, cwd=REPO, stdout=subprocess.DEVNULL)
 D = json.load(open(DATA_PATH, encoding="utf-8"))
 
@@ -81,7 +81,7 @@ def render(name, dur, draw, fadeio=0.3):
 def head(d, t, eyebrow, title):
     d.text((70, 34), eyebrow.upper(), font=f_mono_s, fill=fade(SOFT, prog(t, 0.0)))
     d.text((70, 58), title, font=f_title, fill=fade(STRONG, prog(t, 0.1)))
-    d.text((W - 70 - tw(d, "abs-abm", f_mono_s), H - 34), "abs-abm", font=f_mono_s, fill=SOFT)
+    d.text((W - 70 - tw(d, "prezzio", f_mono_s), H - 34), "prezzio", font=f_mono_s, fill=SOFT)
 
 def caption(d, t, t0, text, color=MUTED, y=660):
     a = prog(t, t0, 0.7)
@@ -281,14 +281,14 @@ RUN_CMD = "node src/cli.js sweep 30 80 --step 10 --cost 20 --fixed-cost 5000 --m
 RUN_OUT = cli("sweep", "30", "80", "--step", "10", "--cost", "20", "--fixed-cost", "5000", "--market-size", "1000")
 RUN_STEPS = [(RUN_CMD, RUN_OUT)]
 def s_run(d, t):
-    terminal(d, t, RUN_STEPS, "abs-abm: the real CLI output", y0=28, h=664, line_dt=0.26)
+    terminal(d, t, RUN_STEPS, "prezzio: the real CLI output", y0=28, h=664, line_dt=0.26)
     tend = term_len(RUN_STEPS, line_dt=0.26)
     if t > tend:
         a = prog(t, tend, 0.8); d.rounded_rectangle([78, 618, W - 78, 672], radius=14, fill=fade((34, 52, 44), a))
         center(d, 628, "Price, profit, break-even and the odds of recovering your investment, in one command.", f_small, fade(GRN, a))
 
 # ================================================================ 4. install (terminal)
-INSTALL_STEPS = [("git clone https://github.com/AntonioCuba123/abs-abm", []), ("cd abs-abm", []),
+INSTALL_STEPS = [("git clone https://github.com/AntonioCuba123/prezzio", []), ("cd prezzio", []),
                  ("node --version", sh("node --version")), ("npm test --silent 2>&1 | tail -1", sh("npm test --silent 2>&1 | tail -1"))]
 def s_install(d, t):
     head(d, t, "Installation", "Zero dependencies: clone and run")
@@ -652,12 +652,12 @@ def s_license(d, t):
         d.rounded_rectangle([x, y, x + 500, y + 280], radius=20, fill=fade(NODE, a), outline=fade(col, a), width=2)
         d.text((x + 32, y + 36), h, font=font("georgiab.ttf", 40), fill=fade(col, a))
         for j, ln in enumerate(wrap(d, b, f_small, 440)): d.text((x + 32, y + 120 + j * 34), ln, font=f_small, fill=fade(INK, a))
-    caption(d, t, 3.4, "github.com/AntonioCuba123/abs-abm", SOFT, y=560)
+    caption(d, t, 3.4, "github.com/AntonioCuba123/prezzio", SOFT, y=560)
 
 CHK_STEPS = [("node src/cli.js check 49 --buyers 31 --total 200", cli("check", "49", "--buyers", "31", "--total", "200"))]
 def s_check(d, t):
     head(d, t, "Check against reality", "Does the simulation agree with what happened?")
-    terminal(d, t, CHK_STEPS, "abs-abm: the real CLI output", y0=118, h=470, line_dt=0.3)
+    terminal(d, t, CHK_STEPS, "prezzio: the real CLI output", y0=118, h=470, line_dt=0.3)
     caption(d, t, term_len(CHK_STEPS, line_dt=0.3), "Real conversion far below the simulation: the WTP assumption was too high. It says by how much.", AMB, y=620)
 def s_sensitivity(d, t):
     head(d, t, "Sensitivity to your WTP assumption", "Which price survives being wrong?")
