@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added (agents)
+- `prezzio-mcp` (`src/mcp.js`): a Model Context Protocol server over stdio, no dependencies, with the tools `price_sweep`, `price_check` and `rate_sweep`. The user's assumptions are required inputs and are echoed in every answer, so an agent has to ask for them instead of inventing them. `test/mcp.test.js` runs it for real.
+- `AGENTS.md` (and a `CLAUDE.md` that imports it) for agents that only have a terminal, and `docs/agents.md` with how to connect Claude, Cursor and opencode, and what Devin and ChatGPT can and cannot do.
+
 ### Changed
 - **The project is now called `prezzio`** (it was `abs-abm`). The package, the repository URLs in `package.json`, the docs, the landing page and the video use the new name. The commands are `prezzio` and `prezzio-credit`; `abs` and `abs-credit` keep working as aliases, so nothing existing breaks. The old repository URL redirects once the repository is renamed on GitHub. The Cloudflare Worker name (`wrangler.jsonc`) is unchanged until the site is deployed under the new name.
 
