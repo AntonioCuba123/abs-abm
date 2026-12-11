@@ -79,7 +79,7 @@ By default the simulator uses a generic market (customers who would pay $30–$8
 | Parameter | What it is | What it does in the model |
 |---|---|---|
 | `wtpRange` | `[min, max]` your ICP would pay | The one that moves the result most. In the CLI: `--wtp 50,150` |
-| `featuresNeeded` | Features this customer needs | They only count if you also declare `featuresOffered`. Agents buy if you cover at least 50% of what they need. **List at least four** (see the note below) |
+| `featuresNeeded` | Features this customer needs | They only count if you also declare `featuresOffered`. Agents buy if you cover at least 50% of what they need |
 | `toleranceMultiplier` | Scales the price tolerance of this customer | Changes how many non-buyers fall in "maybe" instead of "no-buy". It does **not** change who buys, so the PMF Score does not move |
 
 ```js
@@ -93,7 +93,7 @@ const r = runMonteCarlo({
   persona: { wtpRange: [50, 150], featuresNeeded: features },
   featuresOffered: features
 });
-console.log(r.pmfScore); // { mean: 51.58, p10: 40, p50: 50, p90: 63.33 }
+console.log(r.pmfScore); // { mean: 51.75, p10: 40, p50: 50, p90: 63.66 }
 ```
 
 What changes when you describe the customer (all with `seed: 1`, 200 runs of 30 agents; the same snippet reproduces every row):
@@ -107,8 +107,6 @@ What changes when you describe the customer (all with `seed: 1`, 200 runs of 30 
 | ...and you cover only 1 of the 4 | 0% |
 
 The same ICP across prices (all four features offered): **$79 → 71%**, **$99 → 52%**, **$129 → 21%**. To find the best price for that customer: `node src/cli.js sweep 60 160 --wtp 50,150 --cost 30`.
-
-> **List at least four features.** If you name fewer, the simulator completes each agent with random features from the built-in catalog (`Feature A`–`E`) that you do not offer, so coverage drops: with 2 named features the PMF above falls from 52% to 28% even if you offer both. This is how the engine works today, not a market effect.
 
 > **It is still your assumption.** The ICP's willingness to pay and needs are what *you* believe about those customers, not data about restaurants. The PMF Score compares scenarios; it is not a probability of success. Check the range against real customers (`abs check`, `abs learn`). To simulate several groups at once (a price-sensitive one and a premium one), use `segments`: see [The market](docs/market.md).
 
