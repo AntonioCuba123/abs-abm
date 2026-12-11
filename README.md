@@ -1,20 +1,34 @@
-# prezzio: Rehearse your price or your loan rate before you launch
+# prezzio: Rehearse a price or a loan rate before you launch
 
 [![CI](https://github.com/AntonioCuba123/prezzio/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/prezzio/actions/workflows/ci.yml)
 
-![999 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register](docs/story-2-agents.gif)
+<table>
+<tr>
+<td width="50%" valign="top" align="center">
+<b>A price</b><br>
+<img src="docs/story-2-agents.gif" alt="999 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register" width="100%"><br>
+<sub>Which price earns the most?<br><code>node src/cli.js sweep 20 100 --cost 20</code></sub>
+</td>
+<td width="50%" valign="top" align="center">
+<b>The interest rate of a loan</b><br>
+<img src="docs/credit.gif" alt="Bars of profit by rate: take-up falls and the risk of booked loans rises as the rate goes up" width="100%"><br>
+<sub>Which annual rate earns the most?<br><code>node src/credit-cli.js 15 70 --step 1</code></sub>
+</td>
+</tr>
+</table>
 
-A price, or the interest rate of a loan, is cheap to change in theory and expensive to get wrong in practice. Surveys take weeks and real tests need customers (or a portfolio) you may not have yet.
+A price, or the interest rate of a loan, is cheap to change in theory and expensive to get wrong in practice. Surveys take weeks and real tests need customers (or a portfolio) you may not have yet. **prezzio** lets you rehearse first: it creates synthetic customers or applicants, sweeps the variable you control, and shows how much the answer moves if your assumptions are wrong.
 
-- **Price.** Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product.
-- **Interest rate of a loan.** Too low and you lend at a loss once funding costs and defaults are counted. Too high and the **good borrowers leave first**: the riskiest applicants tolerate the highest rates, so the loans you do book are riskier (adverse selection). You find out months later, in the portfolio.
+| | Price | Loan rate |
+|---|---|---|
+| The question | Which price earns the most? | Which annual rate earns the most? |
+| What goes wrong | Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product | Too low and you lend at a loss once funding costs and defaults are counted. Too high and the **good borrowers leave first** (adverse selection): you find out months later, in the portfolio |
+| Who is simulated | Customers with a **willingness to pay**, features they need and a tolerance | Applicants with the **highest rate they would accept** and a **default probability** |
+| Command | `prezzio` (also `abs`) | `prezzio-credit` (also `abs-credit`) |
+| What you get | The prices that maximize **revenue** and **profit**, how sure the answer is, which price survives a wrong assumption | Take-up, the risk of the loans actually booked and the **profit** per rate; which rate holds up under stress; how wide the profit is if defaults move together; a fit to your portfolio |
+| Start here | [Price](#price-the-first-run) | [Loan rate](#loan-rate-the-first-run) |
 
-**prezzio** lets you rehearse first. It creates synthetic customers or applicants and sweeps the variable you control:
-
-- **`prezzio`** (price; also installed as `abs`): each customer has a **willingness to pay (WTP)**, some **features they need** and a **tolerance**. It tells you who would buy at each price, the price that maximizes **revenue** and the one that maximizes **profit**.
-- **`prezzio-credit`** (loan rate; also `abs-credit`): each applicant has the **highest rate they would accept** and a **default probability**. It tells you the annual rate that maximizes expected **profit** after funding cost and default loss, and how the risk of the booked loans changes as the rate goes up.
-
-In both, it shows how much the answer moves if your assumptions are wrong and what to verify with real data. Command line and library, no dependencies, just Node.js.
+In both, it shows what to verify with real data. Command line and library, no dependencies, just Node.js.
 
 It is for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service).
 
@@ -22,15 +36,20 @@ It is for a **new idea**, for a **running business** that wants to raise, lower 
 
 ## Contents
 
-[Try it](#try-it) · [Install](#install-and-requirements) · [See it in action](#see-it-in-action) · [Price in five steps](#how-to-use-it-for-a-price-in-five-steps) · [Your ideal customer](#define-who-you-sell-to-your-ideal-customer-icp) · [Loan rate](#how-to-use-it-for-a-loan-rate) · [From code](#use-it-from-code) · [AI agents](#use-it-with-ai-agents) · [Which command](#which-command-do-i-use) · [Limits](#what-it-does-not-do) · [Project layout](#project-layout) · [Tests](#tests) · [Documentation](#documentation)
+[Try it](#try-it) · [Install](#install-and-requirements) · [See it in action](#see-it-in-action) · [Price in five steps](#how-to-use-it-for-a-price-in-five-steps) · [Your ideal customer](#define-who-you-sell-to-your-ideal-customer-icp) · [Loan rate step by step](#how-to-use-it-for-a-loan-rate) · [From code](#use-it-from-code) · [AI agents](#use-it-with-ai-agents) · [Which command](#which-command-do-i-use) · [Limits](#what-it-does-not-do) · [Project layout](#project-layout) · [Tests](#tests) · [Documentation](#documentation)
 
 ## Try it
 
-The package is not published on npm yet. Clone the repo (Node.js 14+):
+The package is not published on npm yet. Clone the repo (Node.js 14+). Pick the question you have; each takes seconds.
 
 ```bash
 git clone https://github.com/AntonioCuba123/prezzio
 cd prezzio
+```
+
+### Price: the first run
+
+```bash
 node src/cli.js 49 --seed 8
 ```
 
@@ -45,16 +64,7 @@ Expected revenue per potential customer: $31.03
 
 The **PMF Score** is the share of agents who buy. Multiply by the price and you get revenue; add `--cost 20` and you get profit. The same seed always gives the same result. (With `npm link` you can type `abs 49` directly.)
 
-### Learn it by doing
-
-```bash
-node src/cli.js practice      # the list of lessons
-node src/cli.js practice 1    # start here
-```
-
-Eight short lessons: one price, a price curve, a wrong assumption, how sure a number is, features, subscriptions, loan rates and checking against reality. Each one runs a real command with a fixed seed (your output matches the text), explains how to read it, suggests variations to try and names the mistake it prevents. Nothing to install and no files needed.
-
-### The same for the rate of a loan
+### Loan rate: the first run
 
 ```bash
 node src/credit-cli.js 15 60 --step 5 --seed 1 --cap 45
@@ -71,7 +81,14 @@ Best rate by profit: 35.0% -> 617.89 per applicant, take-up 62.4%, avg PD of boo
 
 As the rate goes up, take-up falls **and** the average default probability of the loans actually booked rises (6.4% at 15%, 14.2% at 45%): that is adverse selection. These numbers come from illustrative defaults, not from a real portfolio. → [Credit](docs/credit.md)
 
-![Bars of profit by rate: take-up falls and the risk of booked loans rises as the rate goes up](docs/credit.gif)
+### Learn it by doing (price and loan rates)
+
+```bash
+node src/cli.js practice      # the list of lessons
+node src/cli.js practice 1    # start here
+```
+
+Eight short lessons: one price, a price curve, a wrong assumption, how sure a number is, features, subscriptions, loan rates and checking against reality. Each one runs a real command with a fixed seed (your output matches the text), explains how to read it, suggests variations to try and names the mistake it prevents. Nothing to install and no files needed.
 
 ## Install and requirements
 
@@ -210,11 +227,16 @@ The same ICP across prices (all four features offered): **$79 → 71%**, **$99 �
 
 ## How to use it for a loan rate
 
+The loan path goes from a first sweep to a stress test, a view of the worst years and a fit to your portfolio. Each step answers a different question and every default is an assumption to replace with your own.
+
 1. **Sweep the rate.** `abs-credit 15 70` shows take-up, the risk of the booked loans and the profit per applicant at each rate, and marks the best one.
 2. **Put in your economics.** `--funding 9 --lgd 0.7 --term 36 --amount 8000 --opex 100`: cost of funds, loss given default, term, principal and cost per loan.
 3. **Say who your applicants are.** `--rmax 25,70` (rates they would accept), `--pd 5` (median default probability) and `--rho 0.5` (how strongly riskier applicants tolerate higher rates; `0` turns adverse selection off).
 4. **Add the constraints.** `--cap 36` for a legal maximum rate and `--max-pd 8` to reject applicants above a default probability.
-5. **Check the assumptions, then verify.** The slope of default against rate moves the optimum the most and a single snapshot of a portfolio cannot measure it. Use the result to choose rates to test with real applicants. → [Credit](docs/credit.md)
+5. **Stress it.** `abs-credit stress` runs the same sweep under worse assumptions and finds the rate that holds up (below).
+6. **Look at the bad years.** `abs-credit losses` simulates defaults that can move together and shows the spread of the profit, not only the average (below).
+7. **Fit it to your portfolio.** `abs-credit calibrate portfolio.csv` estimates the acceptance range, the median default and `rho` from your numbers by rate band, and says what they cannot tell (below).
+8. **Check the assumptions, then verify.** The slope of default against rate moves the optimum the most and a single snapshot of a portfolio cannot measure it. Use the result to choose rates to test with real applicants. → [Credit](docs/credit.md)
 
 ### Stress test: which rate holds up
 
@@ -229,6 +251,26 @@ node src/credit-cli.js stress 10 35 --step 1 --amount 160000 --term 48 \
 
 With those illustrative assumptions the best rate barely moves (23% to 25%) while the profit falls up to 61%; the rate that best survives the worst case is 25% and the one with the least regret is 24%. No rate holding up is also a valid answer, and the command says so. Full reading, with every number and what it does not do: [Credit stress: which risk hurts the most](docs/credit-stress-example.md). A second case, vehicle loans to businesses: [worked case](docs/credit-b2b-vehicle.md).
 
+### Simulated defaults: how wide is the profit
+
+The sweeps return expected values, so a portfolio always earns the average. `abs-credit losses` builds many portfolios in which each loan defaults or not, and `--default-corr` sets how much defaults move together through a shared shock.
+
+```bash
+node src/credit-cli.js losses 15 45 --step 5 --seed 1 --default-corr 0.3 --sim-runs 400
+```
+
+The correlation does not change the expected loss, only its spread. With the illustrative defaults, at a 30% rate the mean profit stays near 585 per applicant while the 5th percentile falls from 556 (independent defaults) to 133 (correlation 0.3), and the best rate in a bad year moves from 35% to 45%. The correlation is an assumption: a snapshot of a portfolio does not measure it. → [Credit](docs/credit.md#simulated-defaults-how-wide-is-the-profit)
+
+### Calibrate with your portfolio
+
+```bash
+node src/credit-cli.js calibrate examples/credit-portfolio-synthetic.csv
+```
+
+Give one row per rate band you really offered (rate in %, applicants, booked, defaulted within 12 months). It estimates the acceptance range, the median default probability and `rho` with standard errors, tells you if the model reproduces your bands, and prints the command to run with those numbers. Aggregates cannot separate the dispersion of risk, the slope of default against the rate and `rho`, so the first two are assumptions you provide and the output shows how much the estimates move when you change them. The example file is synthetic. → [Credit](docs/credit.md#calibrate-from-your-portfolio)
+
+How this sits next to a scoring model, and what it does not claim: [next to a scoring model](docs/credit-hybrid.md).
+
 ## Use it from code
 
 ```js
@@ -238,7 +280,7 @@ quickValidate(49, 15, {}, { unitCost: 20, seed: 8 }).expectedProfit;            
 sweepPrices({ minPrice: 20, maxPrice: 100, step: 10, unitCost: 20 }).best.profit.price; // best price by profit
 ```
 
-The loan engine is in `src/credit.js` (`sweepRates`, `stressRates`). Full guide, with the persona, the options and the result shape: [Library](docs/library.md).
+The loan engine is in `src/credit.js` (`sweepRates`, `stressRates`, `simulateSweep`) and the calibration in `src/credit-calibrate.js` (`calibrate`). Full guide, with the persona, the options and the result shape: [Library](docs/library.md).
 
 ## Use it with AI agents
 
@@ -302,7 +344,9 @@ More in [Limitations](docs/limitations.md).
 ```
 src/
   simulation.js     price engine: agents, Monte Carlo, sweeps, experiments, learning
-  credit.js         loan-rate engine: adverse selection, default loss, stress scenarios
+  credit.js         loan-rate engine: adverse selection, default loss, stress scenarios, simulated defaults
+  credit-calibrate.js  fit of the loan model to a portfolio by rate band
+  stats.js          normal distribution helpers
   data.js           surveys and WTP files (CSV, Gabor-Granger, Van Westendorp)
   cli.js            entry of abs / prezzio        cli/  its commands (price, sweep, check, impact, learn, survey, experiment, practice)
   credit-cli.js     entry of abs-credit / prezzio-credit
@@ -321,7 +365,7 @@ site/               landing page
 npm test
 ```
 
-Eleven suites run in a row: the price engine, the loan engine, the ideal-customer section of this README, the rules of the model, the MCP server, the terminal style, the practice lessons, the repository structure, and the numbers and commands quoted by the credit pages. Documentation is tested too: every link and image must exist, `docs/reference.md` must contain the current `abs --help`, and the figures quoted in the credit pages are recomputed from the engine. More in [Development](docs/development.md).
+The suites run in a row: the price engine, the loan engine, the ideal-customer section of this README, the rules of the model, the MCP server, the terminal style, the practice lessons, the repository structure, and the numbers and commands quoted by the credit pages. Documentation is tested too: every link and image must exist, `docs/reference.md` must contain the current `abs --help`, and the figures quoted in the credit pages are recomputed from the engine. More in [Development](docs/development.md).
 
 ## Documentation
 

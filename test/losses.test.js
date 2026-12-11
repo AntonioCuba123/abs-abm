@@ -77,6 +77,12 @@ for (const [corr, q] of [[0, r0], [0.1, r1], [0.3, r3]]) {
 assert.ok(r3.optimalByMean.rate === 0.35 && r3.optimalByP5.rate === 0.45, 'the page says: best by mean 35%, best by P5 45%');
 assert.ok(r3.rows[3].profitPerApplicant.p5 < 0.25 * r3.rows[3].profitPerApplicant.mean, 'the page says: P5 is about a fifth of the mean at 0.3');
 assert.strictEqual(r0.rows[3].probLoss, 0, 'the page says: with independent defaults no portfolio loses');
+// The README quotes the same example: mean near 585, P5 from 556 to 133, best rate in a bad year 35% -> 45%
+const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+assert.strictEqual(money(r3.rows[3].expectedProfitPerApplicant), '585');
+assert.strictEqual(money(r0.rows[3].profitPerApplicant.p5), '556');
+assert.strictEqual(money(r3.rows[3].profitPerApplicant.p5), '133');
+for (const t of ['stays near 585', 'falls from 556', 'to 133', 'moves from 35% to 45%', 'node src/credit-cli.js losses 15 45 --step 5 --seed 1 --default-corr 0.3 --sim-runs 400']) assert.ok(readme.includes(t), `README must contain: ${t}`);
 assert.ok(!/[\u2600-\u27bf\u{1F000}-\u{1FFFF}\ufe0f]/u.test(doc), 'no icons in the docs');
 
 console.log('OK (simulated defaults)');
