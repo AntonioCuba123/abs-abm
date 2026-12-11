@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.10.0
 
 ### New
 - **`abs learn --observed "49:31/200,59:22/190"`** and `learnWtpScale()`: Bayesian learning of how far real willingness to pay is from your assumption. One unknown (a multiplier on every WTP) with a normal prior on its log (`--prior-sd`), updated by the binomial likelihood of each real result. Reports the posterior and credible interval, a fit check per observation (does the shape of your assumed distribution still fit?), and with `abs learn MIN MAX` the predicted share of buyers and revenue (or profit, with `--cost`) per price with credible bands and the probability that each price is the best. Table, json and csv output; `observed` and `priorSd` in `--config`.
