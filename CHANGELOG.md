@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Docs
+- Added the `LICENSE` file (MIT, as `package.json` already declared); the README and the video note link to it. The package description is now in English, like the documentation.
+
+## Unreleased
+
+### Docs
 - The npm package ships only `src/`, `examples/`, `tools/anchors/` and the CHANGELOG (about 60 kB instead of 10 MB: no animations, video or tests), and `package.json` now has `repository`, `homepage` and `bugs` so that the relative links of the README resolve. A test checks the contents of the package.
 
 ## Unreleased
