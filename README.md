@@ -1,4 +1,4 @@
-# abs-abm: Rehearse your price before you launch
+# abs-abm: Rehearse your price or your loan rate before you launch
 
 [![CI](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml)
 
@@ -6,13 +6,21 @@
 
 ![999 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register](docs/story-2-agents.gif)
 
-Price is the cheapest thing to change in theory and one of the most expensive to get wrong in practice. Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product. Surveys take weeks and A/B tests need customers you do not have yet.
+A price, or the interest rate of a loan, is cheap to change in theory and expensive to get wrong in practice. Surveys take weeks and real tests need customers (or a portfolio) you may not have yet.
 
-**abs-abm** lets you rehearse the market first. It creates synthetic customers, each with a **willingness to pay (WTP)**, some **features they need** and a **tolerance**, and shows who would buy at each price. It tells you the price that maximizes **revenue** and the one that maximizes **profit**, how much that answer moves if your assumptions are wrong, and what to verify with real customers. Command line and library, no dependencies, just Node.js.
+- **Price.** Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product.
+- **Interest rate of a loan.** Too low and you lend at a loss once funding costs and defaults are counted. Too high and the **good borrowers leave first**: the riskiest applicants tolerate the highest rates, so the loans you do book are riskier (adverse selection). You find out months later, in the portfolio.
+
+**abs-abm** lets you rehearse first. It creates synthetic customers or applicants and sweeps the variable you control:
+
+- **`abs`** (price): each customer has a **willingness to pay (WTP)**, some **features they need** and a **tolerance**. It tells you who would buy at each price, the price that maximizes **revenue** and the one that maximizes **profit**.
+- **`abs-credit`** (loan rate): each applicant has the **highest rate they would accept** and a **default probability**. It tells you the annual rate that maximizes expected **profit** after funding cost and default loss, and how the risk of the booked loans changes as the rate goes up.
+
+In both, it shows how much the answer moves if your assumptions are wrong and what to verify with real data. Command line and library, no dependencies, just Node.js.
 
 It is for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service).
 
-> ⚠️ **This is a tool for exploring scenarios, not a market study.** Customers are synthetic and their willingness to pay is **your assumption** (or your survey), not measured behavior: $30–$80 by default. If you know your market, set the range with `--wtp`; if not, treat the results as hypotheses to check with real customers.
+> ⚠️ **This is a tool for exploring scenarios, not a market study or a credit model.** Customers and applicants are synthetic. Willingness to pay is **your assumption** (or your survey), not measured behavior: $30–$80 by default; set it with `--wtp`. For loans, the rate applicants tolerate, their default probability and the loss on default are also **assumptions**: the defaults are illustrative and must be replaced with your portfolio. Treat every result as a hypothesis to check with real data.
 
 ## Try it
 
@@ -35,7 +43,26 @@ Expected revenue per potential customer: $31.03
 
 The **PMF Score** is the share of agents who buy. Multiply by the price and you get revenue; add `--cost 20` and you get profit. The same seed always gives the same result. (With `npm link` you can type `abs 49` directly.)
 
-## How to use it in five steps
+### The same for the rate of a loan
+
+```bash
+node src/credit-cli.js 15 60 --step 5 --seed 1 --cap 45
+```
+
+```
+  rate  take-up  avg PD   interest   funding      loss      opex    profit/applicant
+ 15.0%  100.0%    6.4%     779.99 -  418.26 -  203.50 -   80.00       78.23  <- max volume
+ ...
+ 35.0%   62.4%   10.8%    1159.26 -  267.46 -  223.97 -   49.94      617.89  <- max profit
+ ...
+Best rate by profit: 35.0% -> 617.89 per applicant, take-up 62.4%, avg PD of booked loans 10.8%
+```
+
+As the rate goes up, take-up falls **and** the average default probability of the loans actually booked rises (6.4% at 15%, 14.2% at 45%): that is adverse selection. These numbers come from illustrative defaults, not from a real portfolio. → [Credit](docs/credit.md)
+
+![Bars of profit by rate: take-up falls and the risk of booked loans rises as the rate goes up](docs/credit.gif)
+
+## How to use it for a price in five steps
 
 1. **Rehearse a price.** Say how much you think customers pay: `abs 49 --wtp 30,80`.
 2. **Find the best price.** `abs sweep 20 100 --cost 20` draws the price curve and marks the optimum by revenue and by profit. → [Pricing](docs/pricing.md)
@@ -44,6 +71,14 @@ The **PMF Score** is the share of agents who buy. Multiply by the price and you 
 5. **Decide, then verify.** Use the simulator to pick two or three prices, and test those with real customers.
 
 When the market is less simple: skewed WTP and segments, a competitor your customers use today, features that matter more or less, or a subscription with churn. → [The market](docs/market.md) · [Subscriptions](docs/subscriptions.md)
+
+## How to use it for a loan rate
+
+1. **Sweep the rate.** `abs-credit 15 70` shows take-up, the risk of the booked loans and the profit per applicant at each rate, and marks the best one.
+2. **Put in your economics.** `--funding 9 --lgd 0.7 --term 36 --amount 8000 --opex 100`: cost of funds, loss given default, term, principal and cost per loan.
+3. **Say who your applicants are.** `--rmax 25,70` (rates they would accept), `--pd 5` (median default probability) and `--rho 0.5` (how strongly riskier applicants tolerate higher rates; `0` turns adverse selection off).
+4. **Add the constraints.** `--cap 36` for a legal maximum rate and `--max-pd 8` to reject applicants above a default probability.
+5. **Check the assumptions, then verify.** The slope of default against rate moves the optimum the most and a single snapshot of a portfolio cannot measure it. Use the result to choose rates to test with real applicants. → [Credit](docs/credit.md)
 
 ## Which command do I use?
 
@@ -61,7 +96,9 @@ When the market is less simple: skewed WTP and segments, a competitor your custo
 | Which feature should I build next? | `abs impact 40 --features "A,B"` | [The market](docs/market.md) |
 | What if customers use an alternative today? | `abs 49 --switching-cost 20 --incumbent-share 0.6` | [The market](docs/market.md) |
 | What is a subscriber worth? | `abs 29 --cost 6 --churn 0.05 --cac 80` | [Subscriptions](docs/subscriptions.md) |
-| Which rate should I charge on a loan? | `abs-credit 15 70 --cap 36` | [Credit](docs/credit.md) |
+| Which annual rate earns the most on a loan? | `abs-credit 15 70 --cap 36` | [Credit](docs/credit.md) |
+| What do I lose if my riskiest applicants tolerate the highest rates? | `abs-credit 15 70 --rho 0.8` (vs `--rho 0`) | [Credit](docs/credit.md) |
+| What if I reject risky applicants or have a legal cap? | `abs-credit 15 70 --max-pd 8 --cap 36` | [Credit](docs/credit.md) |
 | Use it from Node.js | `quickValidate`, `sweepPrices`, … | [Library](docs/library.md) |
 
 Every option: [Reference](docs/reference.md) or `abs --help`. For each command, what you are assuming and what to verify with real customers: [Assumptions](docs/assumptions.md).
@@ -71,6 +108,7 @@ Every option: [Reference](docs/reference.md) or `abs --help`. For each command, 
 - It **does not predict sales**: it compares scenarios with each other, and the answer depends on your assumption about willingness to pay.
 - It **does not fit purchase history**; it can be calibrated with surveys and learn one correction to your WTP assumption from real results (`abs learn`).
 - It **does not model** competitors that react, seasonality, capacity limits, or churn that changes with price.
+- For loans, `abs-credit` is **one period and one product** (no prepayment, refinancing or delinquency stages), its defaults are **illustrative assumptions**, and it has **no calibration command yet** (unlike `abs learn` for prices). The central bank rate is an input through `--funding`, not something the model explains.
 
 More in [Limitations](docs/limitations.md).
 
