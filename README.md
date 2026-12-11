@@ -18,7 +18,11 @@ In both, it shows how much the answer moves if your assumptions are wrong and wh
 
 It is for a **new idea**, for a **running business** that wants to raise, lower or launch something, and for **small businesses** (a cafe, a workshop, a professional service).
 
-> ⚠️ **This is a tool for exploring scenarios, not a market study or a credit model.** Customers and applicants are synthetic. Willingness to pay is **your assumption** (or your survey), not measured behavior: $30–$80 by default; set it with `--wtp`. For loans, the rate applicants tolerate, their default probability and the loss on default are also **assumptions**: the defaults are illustrative and must be replaced with your portfolio. Treat every result as a hypothesis to check with real data.
+> **This is a tool for exploring scenarios, not a market study or a credit model.** Customers and applicants are synthetic. Willingness to pay is **your assumption** (or your survey), not measured behavior: $30–$80 by default; set it with `--wtp`. For loans, the rate applicants tolerate, their default probability and the loss on default are also **assumptions**: the defaults are illustrative and must be replaced with your portfolio. Treat every result as a hypothesis to check with real data.
+
+## Contents
+
+[Try it](#try-it) · [Install](#install-and-requirements) · [See it in action](#see-it-in-action) · [Price in five steps](#how-to-use-it-for-a-price-in-five-steps) · [Your ideal customer](#define-who-you-sell-to-your-ideal-customer-icp) · [Loan rate](#how-to-use-it-for-a-loan-rate) · [From code](#use-it-from-code) · [AI agents](#use-it-with-ai-agents) · [Which command](#which-command-do-i-use) · [Limits](#what-it-does-not-do) · [Project layout](#project-layout) · [Tests](#tests) · [Documentation](#documentation)
 
 ## Try it
 
@@ -68,6 +72,93 @@ Best rate by profit: 35.0% -> 617.89 per applicant, take-up 62.4%, avg PD of boo
 As the rate goes up, take-up falls **and** the average default probability of the loans actually booked rises (6.4% at 15%, 14.2% at 45%): that is adverse selection. These numbers come from illustrative defaults, not from a real portfolio. → [Credit](docs/credit.md)
 
 ![Bars of profit by rate: take-up falls and the risk of booked loans rises as the rate goes up](docs/credit.gif)
+
+## Install and requirements
+
+- **Node.js 14 or newer.** No dependencies to install: the package has none.
+- **Not on npm yet.** Clone the repository and run the scripts from it: `node src/cli.js` (price), `node src/credit-cli.js` (loan rate) and `node src/mcp.js` (agents).
+- **Shorter commands.** `npm link` inside the clone installs `prezzio` and `abs` (price), `prezzio-credit` and `abs-credit` (loan rate) and `prezzio-mcp` (agent server).
+- **Runs locally.** The engine makes no network calls and your assumptions never leave your machine. A run with 5 scenarios, 26 rates and 20 replicas each takes a few seconds on a laptop.
+
+![Terminal: clone the repository and run the first command](docs/install.gif)
+
+## See it in action
+
+The animations are built from the real output of the engine and the CLI (`tools/gifs` generates them), not drawn by hand. The credit stress animation also renders the output of a live run; its generator is not in this repository.
+
+### The price
+
+**How it works.** Each synthetic customer decides on its own: it buys if the price is within its willingness to pay, hesitates ("maybe") when the price is slightly over or a feature is missing, and walks away beyond that. Guide: [Concepts](docs/concepts.md).
+
+![Each agent decides on its own whether to buy, hesitate or leave](docs/how-it-works.gif)
+
+**How to read the PMF Score.** A high PMF Score at a low price is not a good business: revenue and profit are what decide. Guide: [Concepts](docs/concepts.md).
+
+![Reading the PMF Score at different prices](docs/pmf.gif)
+
+**Price sweep.** Try every price in a range and keep the best one by revenue and by profit. Guide: [Pricing](docs/pricing.md).
+
+![A price sweep marking the optimum](docs/sweep.gif)
+
+**Revenue, profit and the optimal price.** A higher unit cost pushes the profit-maximizing price up; the revenue-maximizing one does not move. Guide: [Pricing](docs/pricing.md).
+
+![Unit cost moves the best price by profit](docs/profit.gif)
+
+**Fixed costs and break-even.** Will the launch pay for itself? `--fixed-cost` and `--market-size` add break-even units and net profit. Guide: [Pricing](docs/pricing.md).
+
+![Break-even units at each price](docs/fixed-cost.gif)
+
+**How sure is the answer.** More agents and more runs give a steadier answer; P10, P50 and P90 show the spread. Guide: [Pricing](docs/pricing.md).
+
+![The spread of the PMF Score with few and many agents](docs/spread.gif)
+
+**The input that matters most.** A different willingness-to-pay range gives a different best price. Describe your customers with `--wtp`. Guide: [Calibration](docs/calibration.md).
+
+![Three WTP ranges, three different best prices](docs/wtp-range.gif)
+
+**Which price survives being wrong.** `--wtp-grid` runs the sweep under several WTP ranges and finds the price that holds up in all of them. Guide: [Calibration](docs/calibration.md).
+
+![A sensitivity grid across WTP ranges](docs/sensitivity.gif)
+
+**Calibrate with your own data.** Survey answers become the market (`--wtp-file`), with a smoothing option for small samples. Guide: [Calibration](docs/calibration.md).
+
+![Forty survey answers become the simulated market](docs/calibrate.gif)
+
+**Check against reality.** `abs check` tells you whether the simulation agrees with a real conversion. Guide: [Calibration](docs/calibration.md).
+
+![Comparing the simulation with an observed conversion](docs/check.gif)
+
+**Real results correct your assumption.** `abs learn` learns one correction to your WTP scale from observed results; x1 means your assumption was right. Guide: [Calibration](docs/calibration.md).
+
+![Learning the WTP scale from real results](docs/learn.gif)
+
+**Import a pricing survey.** Gabor-Granger and Van Westendorp surveys: where people stop objecting. Guide: [Calibration](docs/calibration.md).
+
+![Importing a Van Westendorp survey](docs/survey.gif)
+
+**Which feature moves the most buyers.** `abs impact` ranks the features you could add (or lose) by the buyers they bring. Guide: [The market](docs/market.md).
+
+![Ranking features by their impact on buyers](docs/impact.gif)
+
+**Competition as a switching cost.** Customers who already use an alternative need a reason to move. Guide: [The market](docs/market.md).
+
+![A switching cost and an incumbent share](docs/switching.gif)
+
+**A customer is worth more than one payment.** With churn, the simulator reports lifetime value and payback against your acquisition cost. Guide: [Subscriptions](docs/subscriptions.md).
+
+![Lifetime value, churn and payback](docs/ltv.gif)
+
+**How many visitors does a price test need.** `abs experiment` shows who finds the best price by testing it, and how fast. Guide: [Pricing](docs/pricing.md).
+
+![Simulated price tests and the visitors they need](docs/experiment.gif)
+
+### The rate of a loan
+
+![Bars of profit by rate: take-up falls and the risk of booked loans rises as the rate goes up](docs/credit.gif)
+
+`abs-credit` sweeps the annual rate and shows take-up, the risk of the loans actually booked and the profit per applicant. The next animation is a live run of the stress test, with captions in Spanish: [which risk hurts the most](docs/credit-stress-example.md).
+
+![Live run of abs-credit stress: a command, four scenarios, the profit by rate and the rate that holds up](docs/credit-stress.gif)
 
 ## How to use it for a price in five steps
 
@@ -125,6 +216,49 @@ The same ICP across prices (all four features offered): **$79 → 71%**, **$99 �
 4. **Add the constraints.** `--cap 36` for a legal maximum rate and `--max-pd 8` to reject applicants above a default probability.
 5. **Check the assumptions, then verify.** The slope of default against rate moves the optimum the most and a single snapshot of a portfolio cannot measure it. Use the result to choose rates to test with real applicants. → [Credit](docs/credit.md)
 
+### Stress test: which rate holds up
+
+`abs-credit stress` runs the same sweep under worse assumptions and shows which rate still earns money in all of them.
+
+```bash
+node src/credit-cli.js stress 10 35 --step 1 --amount 160000 --term 48 \
+  --funding 8 --pd 4 --lgd 0.35 --opex 2500 --rmax 12,35 --rho 0.5 --seed 42 \
+  --scenario "funding_up:funding=+3" --scenario "default_x2:pd=x2" \
+  --scenario "collateral_loses_value:lgd=+0.15" --scenario "all_three:funding=+3,pd=x2,lgd=+0.15"
+```
+
+With those illustrative assumptions the best rate barely moves (23% to 25%) while the profit falls up to 61%; the rate that best survives the worst case is 25% and the one with the least regret is 24%. No rate holding up is also a valid answer, and the command says so. Full reading, with every number and what it does not do: [Credit stress: which risk hurts the most](docs/credit-stress-example.md). A second case, vehicle loans to businesses: [worked case](docs/credit-b2b-vehicle.md).
+
+## Use it from code
+
+```js
+const { quickValidate, sweepPrices } = require('./src/simulation');
+
+quickValidate(49, 15, {}, { unitCost: 20, seed: 8 }).expectedProfit;                 // profit per potential customer
+sweepPrices({ minPrice: 20, maxPrice: 100, step: 10, unitCost: 20 }).best.profit.price; // best price by profit
+```
+
+The loan engine is in `src/credit.js` (`sweepRates`, `stressRates`). Full guide, with the persona, the options and the result shape: [Library](docs/library.md).
+
+## Use it with AI agents
+
+`prezzio-mcp` is an MCP server over stdio. The agent gets four tools and you ask in plain language:
+
+| Tool | What it answers |
+|---|---|
+| `price_sweep` | Which price maximizes revenue, and which maximizes profit |
+| `price_check` | What share of customers buys at one price |
+| `rate_sweep` | Which annual rate of a loan earns the most per applicant |
+| `rate_stress` | Which loan rate still earns money under worse conditions |
+
+The assumptions are required: without them the tool returns an error that tells the agent to ask you instead of guessing.
+
+```bash
+claude mcp add prezzio -- node /path/to/prezzio/src/mcp.js
+```
+
+Setup for Claude Desktop, Cursor and opencode, and how a terminal agent uses `AGENTS.md`: [AI agents](docs/agents.md).
+
 ## Which command do I use?
 
 | I want to know… | Command | Guide |
@@ -158,6 +292,32 @@ Every option: [Reference](docs/reference.md) or `abs --help`. For each command, 
 - For loans, `abs-credit` is **one period and one product** (no prepayment, refinancing or delinquency stages), its defaults are **illustrative assumptions**, and it has **no calibration command yet** (unlike `abs learn` for prices). The central bank rate is an input through `--funding`, not something the model explains.
 
 More in [Limitations](docs/limitations.md).
+
+## Project layout
+
+```
+src/
+  simulation.js     price engine: agents, Monte Carlo, sweeps, experiments, learning
+  credit.js         loan-rate engine: adverse selection, default loss, stress scenarios
+  data.js           surveys and WTP files (CSV, Gabor-Granger, Van Westendorp)
+  cli.js            entry of abs / prezzio        cli/  its commands (price, sweep, check, impact, learn, survey, experiment, practice)
+  credit-cli.js     entry of abs-credit / prezzio-credit
+  mcp.js            MCP server (four tools)
+  style.js          terminal colors
+docs/               guides, reference and the animations
+examples/           runnable scripts and sample CSV files
+test/               the test suites (run by npm test)
+tools/              maintainer tooling: gifs, video and anchors (not part of the package)
+site/               landing page
+```
+
+## Tests
+
+```bash
+npm test
+```
+
+Eleven suites run in a row: the price engine, the loan engine, the ideal-customer section of this README, the rules of the model, the MCP server, the terminal style, the practice lessons, the repository structure, and the numbers and commands quoted by the credit pages. Documentation is tested too: every link and image must exist, `docs/reference.md` must contain the current `abs --help`, and the figures quoted in the credit pages are recomputed from the engine. More in [Development](docs/development.md).
 
 ## Documentation
 

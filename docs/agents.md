@@ -2,7 +2,7 @@
 
 Two ways, depending on what your agent can do:
 
-- **MCP server** (`src/mcp.js`): the agent gets three tools and you talk to it in plain language. Works with any client that runs local MCP servers over stdio.
+- **MCP server** (`src/mcp.js`): the agent gets four tools and you talk to it in plain language. Works with any client that runs local MCP servers over stdio.
 - **Terminal**: an agent that can run commands reads [`AGENTS.md`](../AGENTS.md) and calls the CLI with `--format json`.
 
 ## The tools
