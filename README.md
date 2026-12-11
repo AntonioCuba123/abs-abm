@@ -41,6 +41,15 @@ Expected revenue per potential customer: $31.03
 
 The **PMF Score** is the share of agents who buy. Multiply by the price and you get revenue; add `--cost 20` and you get profit. The same seed always gives the same result. (With `npm link` you can type `abs 49` directly.)
 
+### Learn it by doing
+
+```bash
+node src/cli.js practice      # the list of lessons
+node src/cli.js practice 1    # start here
+```
+
+Eight short lessons: one price, a price curve, a wrong assumption, how sure a number is, features, subscriptions, loan rates and checking against reality. Each one runs a real command with a fixed seed (your output matches the text), explains how to read it, suggests variations to try and names the mistake it prevents. Nothing to install and no files needed.
+
 ### The same for the rate of a loan
 
 ```bash

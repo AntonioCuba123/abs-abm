@@ -25,7 +25,7 @@
     "url": "https://github.com/AntonioCuba123/prezzio/issues"
   },
   "scripts": {
-    "test": "node test/test.js && node test/credit.test.js && node test/icp.test.js && node test/rules.test.js && node test/mcp.test.js",
+    "test": "node test/test.js && node test/credit.test.js && node test/icp.test.js && node test/rules.test.js && node test/mcp.test.js && node test/style.test.js && node test/practice.test.js && node test/structure.test.js",
     "start": "node examples/price-validation.js"
   },
   "keywords": [
