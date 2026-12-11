@@ -4,7 +4,8 @@
   "description": "Agent-based pricing simulator: explore price, cost, feature and retention scenarios with synthetic customers and a Product-Market Fit score",
   "main": "src/simulation.js",
   "bin": {
-    "abs": "src/cli.js"
+    "abs": "src/cli.js",
+    "abs-credit": "src/credit-cli.js"
   },
   "files": [
     "src/",
@@ -21,7 +22,7 @@
     "url": "https://github.com/AntonioCuba123/abs-abm/issues"
   },
   "scripts": {
-    "test": "node test/test.js",
+    "test": "node test/test.js && node test/credit.test.js",
     "start": "node examples/price-validation.js"
   },
   "keywords": [
