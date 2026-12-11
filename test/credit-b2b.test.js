@@ -58,8 +58,11 @@ assert.ok(get(S({ rho: 0 })).optimalByProfit.profitPerApplicant > get(S({ rho: 0
 const outside = doc.replace(/## Where to check the rules[\s\S]*?(?=\n## )/, '');
 assert.ok(!/\b(art\.|artículo|res\.|resoluci[oó]n|circular \d|ley \d|d\. ?leg|resolution \d|law \d)/i.test(outside), 'no quoted regulation outside the pointers');
 const section = doc.match(/## Where to check the rules[\s\S]*?(?=\n## )/)[0];
-assert.ok(section.includes('the full texts were not read'), 'the page says the texts were not read');
+assert.ok(section.includes('what was read and what was not') && section.includes('Not read'), 'the page says what was read and what was not');
+assert.ok(section.includes('legal review') && section.includes('not legal advice'), 'legal review, not legal advice');
 assert.ok(!/\d+[.,]\d+ ?%/.test(section), 'no rate or limit copied from the sources');
-assert.strictEqual((section.match(/\]\(https:\/\/(www\.sbs\.gob\.pe|intranet2\.sbs\.gob\.pe|www\.bcrp\.gob\.pe|www\.gob\.pe)\//g) || []).length, 5, 'five links, all to official domains');
+const links = section.match(/\]\(https:\/\/[^)]+\)/g) || [];
+assert.ok(links.length >= 7, 'the sources are linked');
+assert.ok(links.every(l => /^\]\(https:\/\/(www\.sbs\.gob\.pe|intranet2\.sbs\.gob\.pe|www\.bcrp\.gob\.pe|www\.gob\.pe|busquedas\.elperuano\.pe)\//.test(l)), 'all links go to official domains');
 assert.ok(doc.includes('not legal advice') && doc.includes('`--cap`'));
 console.log('OK (credit b2b vehicle)');

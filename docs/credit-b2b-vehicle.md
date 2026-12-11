@@ -2,7 +2,7 @@
 
 Three exercises on one synthetic case: a lender that finances vehicles for companies. They show what the credit simulator can answer today, and where it stops.
 
-> ⚠️ **Scenario tool, not a credit model, and not legal advice.** Everything below is an illustrative assumption: the applicants, the risk, the loss on default and the rates they would accept are not measured. Nothing here is a regulatory limit, and this page does not summarize any regulation (the last section only points to the official sources): rules, legal caps and provisioning depend on the type of lender and operation, and need the official text and a legal review. If a legal maximum rate applies to your operation, verify it and pass it with `--cap`.
+> **Scenario tool, not a credit model, and not legal advice.** Everything below is an illustrative assumption: the applicants, the risk, the loss on default and the rates they would accept are not measured. Nothing here is a regulatory limit, and this page does not give legal rules (the last section says what the official sources cover and what was read): rules, legal caps and provisioning depend on the type of lender and operation, and need the official text and a legal review. If a legal maximum rate applies to your operation, verify it and pass it with `--cap`.
 
 ## The case
 
@@ -91,22 +91,24 @@ A defensive response to the severe case: a smaller loan, a lower assumed loss (a
 - The defensive response only gets to break-even: it approves 21.6% of applicants, 1.6% end up booked, and the profit is 84 per applicant. It is a result about **not lending**, not about pricing.
 - The stress is parametric. It changes funding, risk, loss and adverse selection together; it does not model fuel prices, the customers' revenue, or the correlation between defaults in a portfolio.
 
-## Where to check the rules (identified, not reviewed)
+## Where to check the rules (reviewed on 2026-12-11, not legal advice)
 
-This page does not summarize any regulation. Each source below was identified on the official site of the issuing body (checked on 2026-12-11), but **the full texts were not read, and several have been amended since**: read the current version, for your type of lender and operation, with a legal review.
+This page does not summarize regulation as a whole. The sources below were read on the sites of the issuing bodies, and the table says **what was read and what was not**: some were read in full, others only in part, and one only through its official listing. Rules are amended; confirm the current text for your type of lender and operation with a legal review.
 
-| Source | What it is | Look at |
-|---|---|---|
-| SBS, Resolution 3780-2011 | Regulation on credit risk management, amended several times | [text of the resolution](https://www.sbs.gob.pe/Portals/0/jer/sf_csf/20140926_Res_3780-2011.doc); find the consolidated version on the SBS site |
-| SBS, Resolution 00053-2023 | Regulation on model risk management. It applies to the entities named in its scope, and had transition dates | [original text](https://intranet2.sbs.gob.pe/dv_int_cn/2240/v1.0/Adjuntos/0053-2023.R.pdf); later resolutions amended it |
-| SBS, Resolution 00650-2024 | Registry of lending companies (own funds) and exchange houses. These companies are supervised **only for money-laundering and terrorism-financing prevention**, which is not prudential supervision | [text](https://www.sbs.gob.pe/Portals/0/Archivos/super_registros/Resolucion-SBS-N-650-2024.pdf) |
-| BCRP, Circular 0008-2021-BCRP | Maximum interest rates. The BCRP recalculates them every six months, and its 2021 note ties them to Law 31143, for consumer credit and for small and micro businesses | [circular](https://www.bcrp.gob.pe/docs/Transparencia/Normas-Legales/Circulares/2021/circular-0008-2021-bcrp.pdf); check the current figure on the BCRP site |
-| SUNARP, Resolution 013-2025-SUNARP/SN | Approves the directive on access to the movable-collateral information system (SIGM), in force since March 2025 | [resolution](https://www.gob.pe/institucion/sunarp/normas-legales/6400970-013-2025-sunarp-sn) |
+| Source | What was read | What it says (scope, not limits) | Not read |
+|---|---|---|---|
+| SBS, Resolution 3780-2011 | The original text, in a copy from the SBS site that already carries a later note on one chapter | [Regulation on credit risk management](https://intranet2.sbs.gob.pe/dv_int_cn/774/v3.0/Adjuntos/3780-2011.r.pdf), dated 31 March 2011. Its scope lists the financial-system companies, the state development banks and funds, and some cooperatives and benefit funds. Lending companies registered only for money-laundering prevention do not appear in that list | Amendments after that copy: use the consolidated version on the SBS site |
+| SBS, Resolution 00053-2023 | The full text | [Regulation on model risk management](https://intranet2.sbs.gob.pe/dv_int_cn/2240/v1.0/Adjuntos/0053-2023.R.pdf), dated 6 January 2023. It applies to the companies in its scope that use models to manage risk. It defines a model broadly: a quantitative method that turns assumptions and data into estimates used to decide. It has staged compliance dates | Later amendments |
+| SBS, Resolution 00650-2024 | The opening of the text on El Peruano: considerations, scope and definitions | [Registry norm](https://busquedas.elperuano.pe/dispositivo/NL/2264383-1), dated 22 February 2024. It covers exchange houses and lending or pawn companies, and its title says they are supervised for money-laundering and terrorism-financing prevention | The rest of the text (registration requirements, cancellation) |
+| Law 31143 | The full text on El Peruano | [Law](https://busquedas.elperuano.pe/dispositivo/NL/1936151-1), published 18 March 2021. It makes the BCRP maximum rates apply **exclusively** to consumer credit, low-amount consumer credit, and credit for small and micro businesses | Later amendments |
+| BCRP, maximum compensatory rate | The BCRP [page with the rates in force](https://www.bcrp.gob.pe/sistema-financiero/tasas-maximas-de-interes-compensatorio.html), checked on 10 December 2026 | The BCRP publishes it for soles and for dollars and recalculates it every six months. No figure is copied here | Circular 0008-2021-BCRP itself: the PDF could not be read |
+| SUNARP, Resolution 013-2025-SUNARP/SN | The [resolution page](https://www.gob.pe/institucion/sunarp/normas-legales/6400970-013-2025-sunarp-sn) and the [collection of rules](https://www.gob.pe/institucion/sunarp/colecciones/66905-marco-normativo-del-sistema-informativo-de-garantias-mobiliarias-sigm) | Approves, on 22 January 2025, the directive on access to the movable-collateral information system (SIGM). The collection lists a separate resolution that starts the system on 2 March 2025, and others after it | The text of the directive |
 
-Two things that matter for this case, to confirm with legal advice:
+What this means for the case, to confirm with legal advice:
 
-- **Whether the legal maximum rate applies to your borrowers.** The BCRP ties it to consumer and small and micro business credit. A vehicle loan to a larger company may be outside its scope. Do not pass `--cap` just because the option exists: pass it only if the cap applies to the operation.
-- **Which regime your lender is in.** A supervised financial company and a lending company registered only for money-laundering prevention face very different obligations.
+- **The maximum rate may not apply to your borrowers.** According to the law, it covers consumer credit and credit for small and micro businesses. A vehicle loan to a medium or large company is outside those categories, unless the borrower falls in one of them. Do not pass `--cap` just because the option exists: pass it only if the cap applies to the operation.
+- **Which regime your lender is in decides which rules apply.** The credit-risk regulation lists the supervised financial companies; a lending company registered only for money-laundering prevention is under a different norm.
+- **A simulator used to manage risk can be a "model".** If a supervised company used a tool like this one to take risk decisions, the broad definition in the model-risk regulation may apply to it, with its validation and monitoring duties. This page does not say it does: ask your compliance team.
 
 No limit or figure from these sources is copied here: they change, and they must come from the current official text.
 
