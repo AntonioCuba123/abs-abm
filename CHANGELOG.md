@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added (decision rules)
+- `--tolerance-pct N` / `tolerancePct`: the "maybe" band as a percentage over each customer's WTP, easier to explain than the dollar tolerance. Only moves customers between "maybe" and "no-buy".
+- `--wtp-by-coverage` / `coverageScalesWtp`: value the product at WTP x coverage, so covering half of what a customer needs makes it worth half to them. An assumption, off by default; needs `--features`.
+- Both are off by default: without them every result is identical to before (checked against `main`). `test/rules.test.js` covers them.
+
 ### Docs
 - README section "Define who you sell to (ICP)": the three persona parameters (`wtpRange`, `featuresNeeded`, `toleranceMultiplier`) with a reproducible example and what each one really does. It documents that `toleranceMultiplier` does not change the PMF Score (it only splits non-buyers between "maybe" and "no-buy"). `test/icp.test.js` keeps the quoted numbers honest.
 

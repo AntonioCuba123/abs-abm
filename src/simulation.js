@@ -26,16 +26,9 @@ class UserAgent {
    * @param {number} price - Price of the proposal
    * @param {Array} featuresOffered - Features the startup offers
    */
-  evaluateProposition(stickerPrice, featuresOffered, minFeatureCoverage = 0.5, featureModel = null) {
+  evaluateProposition(stickerPrice, featuresOffered, minFeatureCoverage = 0.5, featureModel = null, rules = {}) {
     // Someone who uses an alternative today faces the price plus the cost of switching, minus what they stop paying
     const price = Math.max(0, stickerPrice + this.switchingNet);
-    // ABS calculation: price deviation (absolute distance, for fit metrics)
-    this.priceDeviation = Math.abs(this.wtp - price);
-    // Relative deviation (0-1): normalized by the larger of WTP and price; basis of qualityScore
-    this.priceDeviationRel = this.priceDeviation / Math.max(this.wtp, price);
-    // Overpay: how much the price EXCEEDS the WTP (0 if the price is equal or lower).
-    // A price below the WTP never discourages buying.
-    const overpay = Math.max(0, price - this.wtp);
 
     if (Array.isArray(featuresOffered)) {
       // ABS calculation: features deviation
@@ -59,20 +52,32 @@ class UserAgent {
       this.featuresCoverage = 1;
     }
 
+    // What the product is worth to this agent. By default their WTP; with `coverageScalesWtp` it shrinks in
+    // proportion to the share of their needs you cover (cover half of what they need, they value it at half).
+    const effectiveWtp = rules.coverageScalesWtp && Array.isArray(featuresOffered) ? this.wtp * this.featuresCoverage : this.wtp;
+    // ABS calculation: price deviation (absolute distance, for fit metrics)
+    this.priceDeviation = Math.abs(effectiveWtp - price);
+    // Relative deviation (0-1): normalized by the larger of WTP and price; basis of qualityScore
+    this.priceDeviationRel = this.priceDeviation / Math.max(effectiveWtp, price);
+    // Overpay: how much the price EXCEEDS the (effective) WTP (0 if the price is equal or lower).
+    // A price below the WTP never discourages buying.
+    const overpay = Math.max(0, price - effectiveWtp);
+
     // DECISION RULE
     //  - buy:    can pay the price (price <= WTP) and your product covers at least
     //            `minFeatureCoverage` of the features they need
-    //  - maybe:  does not fully qualify but is close: overpay <= 2x tolerance and
-    //            coverage >= half of the required one
+    //  - maybe:  does not fully qualify but is close: overpay <= 2x tolerance (or, with `tolerancePct`,
+    //            price <= effective WTP x (1 + tolerancePct/100)) and coverage >= half of the required one
     //  - no-buy: price far above their WTP or too many features missing
     const priceOk = overpay === 0; // can afford it: price <= WTP
     const featuresOk = this.featuresCoverage >= minFeatureCoverage;
+    const maybeBand = rules.tolerancePct !== undefined ? effectiveWtp * rules.tolerancePct / 100 : this.tolerance * 2;
 
     if (this.dealbreaker) {
       this.decision = 'no-buy';
     } else if (priceOk && featuresOk) {
       this.decision = 'buy';
-    } else if (overpay <= this.tolerance * 2 && this.featuresCoverage >= minFeatureCoverage / 2) {
+    } else if (overpay <= maybeBand && this.featuresCoverage >= minFeatureCoverage / 2) {
       this.decision = 'maybe';
     } else {
       this.decision = 'no-buy';
@@ -226,6 +231,8 @@ function shuffle(list, rng) {
  * @param {number} [config.minFeatureCoverage=0.5] - Fraction (0-1) of an agent's needed features that you must cover for them to buy
  * @param {number} [config.numAgents=50] - Number of agents to simulate (integer >= 1)
  * @param {number} [config.tolerance=15] - Acceptable margin of error
+ * @param {number} [config.tolerancePct] - Instead of `tolerance`: the "maybe" band as a percentage over each agent's WTP (15 = they hesitate up to 15% above it). Does not change who buys, only buy vs maybe vs no-buy
+ * @param {boolean} [config.coverageScalesWtp=false] - Value the product at WTP x coverage: covering half of what an agent needs makes it worth half to them. Needs featuresOffered. It is an assumption, off by default
  * @param {number} [config.unitCost] - Cost per unit sold (>= 0). If given, the result includes `expectedProfit`
  * @param {number} [config.fixedCost] - Fixed launch/operating cost (>= 0). Adds `breakEvenUnits`
  * @param {number} [config.marketSize] - Number of potential customers (integer >= 1). Adds `expectedBuyers`, and `expectedNetProfit` / `breaksEven` with a cost
@@ -260,6 +267,7 @@ function runAbsSimulation(config = {}) {
   const minFeatureCoverage = config.minFeatureCoverage ?? 0.5;
   const numAgents = positiveNumber(config.numAgents, 'numAgents', 50, true);  // 50 agents = quick validation
   const tolerance = positiveNumber(config.tolerance, 'tolerance', 15);        // Tolerancia moderada
+  const rules = validateRules(config);
   const unitCost = config.unitCost;
   const { fixedCost, marketSize } = config;
   validateBusiness(fixedCost, marketSize);
@@ -373,7 +381,7 @@ function runAbsSimulation(config = {}) {
   let totalFeaturesCoverage = 0;
   
   for (const agent of agents) {
-    agent.evaluateProposition(price, featuresOffered, minFeatureCoverage, featureModel);
+    agent.evaluateProposition(price, featuresOffered, minFeatureCoverage, featureModel, rules);
     
     totalAbsPriceDeviation += agent.priceDeviation;
     totalAbsFeaturesDeviation += agent.featuresDeviation;
@@ -500,6 +508,8 @@ function runAbsSimulation(config = {}) {
  * @param {object[]} [options.segments] - Segments for 'segmented' (see runAbsSimulation)
  * @param {object} [options.featureWeights] - How much each feature matters (see runAbsSimulation)
  * @param {string[]} [options.mustHave] - Deal-breaker features (see runAbsSimulation)
+ * @param {number} [options.tolerancePct] - "Maybe" band as a percentage over the WTP (see runAbsSimulation)
+ * @param {boolean} [options.coverageScalesWtp] - Value the product at WTP x coverage (see runAbsSimulation)
  * @param {number} [options.churn] - Monthly churn (0-1): turns on the lifetime model (see runAbsSimulation)
  * @param {number} [options.horizon] - Months for the lifetime value (default 12)
  * @param {number} [options.discount] - Monthly discount rate
@@ -524,6 +534,8 @@ function quickValidate(price, tolerance = 15, persona = {}, options = {}) {
     segments: options.segments,
     featureWeights: options.featureWeights,
     mustHave: options.mustHave,
+    tolerancePct: options.tolerancePct,
+    coverageScalesWtp: options.coverageScalesWtp,
     churn: options.churn,
     horizon: options.horizon,
     discount: options.discount,
@@ -543,6 +555,16 @@ function decimalPlaces(x) {
   const [mantissa, exp = '0'] = String(x).toLowerCase().split('e');
   const frac = (mantissa.split('.')[1] || '').length;
   return Math.min(12, Math.max(0, frac - Number(exp)));
+}
+
+/** Validates the optional decision rules `tolerancePct` (> 0) and `coverageScalesWtp` (boolean, needs featuresOffered). */
+function validateRules({ tolerancePct, coverageScalesWtp, featuresOffered }) {
+  if (tolerancePct !== undefined && (typeof tolerancePct !== 'number' || !Number.isFinite(tolerancePct) || tolerancePct <= 0)) {
+    throw new RangeError(`invalid tolerancePct: ${tolerancePct}. Must be a number greater than 0 (15 means 15% over the WTP)`);
+  }
+  if (coverageScalesWtp !== undefined && typeof coverageScalesWtp !== 'boolean') throw new TypeError('coverageScalesWtp must be true or false');
+  if (coverageScalesWtp && !Array.isArray(featuresOffered)) throw new TypeError('coverageScalesWtp needs featuresOffered: without declared features there is no coverage to scale by');
+  return { tolerancePct, coverageScalesWtp: Boolean(coverageScalesWtp) };
 }
 
 /**
