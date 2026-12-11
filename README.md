@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonioCuba123/abs-abm/actions/workflows/ci.yml)
 
+**[Interactive demo and landing page (in Spanish)](https://abs-abm.acuba0103.workers.dev)**
+
 ![999 synthetic customers turn green, amber or red as the price moves; the buyers send coins to the register](docs/story-2-agents.gif)
 
 Price is the cheapest thing to change in theory and one of the most expensive to get wrong in practice. Too low and everyone buys while you leave money on the table. Too high and nobody buys, and you find out *after* you built the product. Surveys take weeks and A/B tests need customers you do not have yet.

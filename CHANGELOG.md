@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Docs
+- The README links to the deployed landing page, and `.gitignore` ignores the local `.wrangler/` folder.
+
+### Docs
 - Landing page in Spanish in `site/` (interactive coin-sorter figure driven by the real engine, 40 s video, honest "not a market study" notice) and a `wrangler.jsonc` to serve it as static assets on Cloudflare Workers. It is not deployed and not part of the npm package.
 
 ### Docs
