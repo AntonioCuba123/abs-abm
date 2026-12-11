@@ -138,6 +138,7 @@ The same ICP across prices (all four features offered): **$79 → 71%**, **$99 �
 | What do I lose if my riskiest applicants tolerate the highest rates? | `abs-credit 15 70 --rho 0.8` (vs `--rho 0`) | [Credit](docs/credit.md) |
 | What if I reject risky applicants or have a legal cap? | `abs-credit 15 70 --max-pd 8 --cap 36` | [Credit](docs/credit.md) |
 | Use it from Node.js | `quickValidate`, `sweepPrices`, … | [Library](docs/library.md) |
+| Ask in plain language from Claude, Cursor, opencode… | `prezzio-mcp` (MCP server) | [AI agents](docs/agents.md) |
 
 Every option: [Reference](docs/reference.md) or `abs --help`. For each command, what you are assuming and what to verify with real customers: [Assumptions](docs/assumptions.md).
 
