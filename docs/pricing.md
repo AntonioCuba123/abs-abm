@@ -154,6 +154,8 @@ The mean barely moves; the noise shrinks roughly with the square root of the age
 
 ## How long does it take to find the price by testing it? (`abs experiment`)
 
+![Three ways of searching for the price: the chance of recommending a near-best price grows with the visitors, fastest for the bandit](experiment.gif)
+
 Everything above assumes you can simulate the market. In real life you find out by **charging different prices to real visitors, one at a time**, and every visitor who sees a bad price is revenue lost. `abs experiment` simulates that: the same visitors go through three ways of searching for the price, and it measures what each costs and how fast it finds the right one.
 
 ```bash
