@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Docs
+- `docs/video/`: a 40-second promotional video in Spanish (subtitles burned in, plus the `.srt`), with a note on what it contains.
+
+## Unreleased
+
+### Docs
 - Animation for `abs experiment` (`docs/experiment.gif`, scene `experiment` in `tools/gifs`), drawn from the real numbers of the engine.
 
 ## 2.11.0
