@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added (credit losses)
+- **`abs-credit losses`: simulated defaults, with defaults that can move together.** The plain sweep returns expected values, so a portfolio always earns the average. `losses` simulates many portfolios in which each loan defaults or not and reports the mean, the 5th and 95th percentile of the profit, the share of portfolios that lose money and the share of loans that default, and marks the best rate by mean and the best rate by P5 (a bad year). `--default-corr` (0 to 0.99) adds a shared shock (one-factor model) without changing the expected loss, only its spread; at 0 the mean matches the plain sweep. `--sim-runs` sets the portfolios (default 300, at most 2000). Engine: `simulateSweep` in `src/credit.js`. Nothing that existed changes. Guide: `docs/credit.md`, with a table pinned by `test/losses.test.js`.
+
 ### Added (credit docs)
 - **`docs/credit-hybrid.md`: how `abs-credit` fits next to a scoring model.** What each one is for, what this tool does not do (it does not score applicants, does not predict, has no out-of-time validation), ways to combine them that are suggestions and have not been tested here, and the data that would be needed to go further. It does not claim to be better than a scoring model. `test/credit-hybrid.test.js` checks that it does not claim superiority, that its links and commands are real, and that it is reachable from the docs index.
 

@@ -4,7 +4,7 @@ Find the annual rate that maximizes the expected profit of a loan product, and s
 
 ![Bars of profit by rate: take-up falls and the risk of booked loans rises as the rate goes up](credit.gif)
 
-> ⚠️ **Scenario tool, not a credit model.** Every default below (how much rate applicants tolerate, how risky they are, the loss on default) is an **assumption**. Replace them with your own portfolio before reading anything into the numbers.
+> **Scenario tool, not a credit model.** Every default below (how much rate applicants tolerate, how risky they are, the loss on default) is an **assumption**. Replace them with your own portfolio before reading anything into the numbers.
 
 ## What is different from a price
 
@@ -70,7 +70,33 @@ node src/credit-cli.js stress 15 70 --step 1 --funding 8 --pd 4 --lgd 0.35 --rho
   `--scenario "fuel:funding=+2,pd=x1.5"` (`+3` adds points, `x2` multiplies, `0.5` with no sign sets the value; the option repeats).
 - The table shows the profit per applicant of every rate in every scenario, the **best worst case** and the **least regret**, like `--wtp-grid` does for a price.
 - If no rate earns money in every scenario, it says so: "no rate holds up". The least-regret rate is then not a recommendation to lend. A rate with a worst profit of 0 is only the rate nobody accepts.
-- A stress test shows how much the answer moves, not what will happen. It changes funding, risk, loss and adverse selection together; it does not model sectors, customers' revenue or defaults that move together.
+- A stress test shows how much the answer moves, not what will happen. It changes funding, risk, loss and adverse selection together; it does not model sectors or customers' revenue, and its defaults are expected values: for defaults that move together, see the next section.
+
+## Simulated defaults: how wide is the profit?
+
+The sweeps above return **expected** values: every loan is charged its probability of default, so a portfolio always earns exactly the average. A real portfolio does not: loans default or not, and in a bad year many default together. `losses` simulates that. It builds many portfolios, lets each loan default or not, and reports the **spread** of the profit and not only the mean:
+
+```bash
+node src/credit-cli.js losses 15 45 --step 5 --seed 1 --default-corr 0.3 --sim-runs 400
+```
+
+- `--default-corr` (0 to 0.99) says how much defaults move together. Each simulated portfolio draws one shared shock, a good or a bad year, and every loan defaults with the probability conditional on it (a one-factor model). At 0 the defaults are independent.
+- `--sim-runs` is the number of simulated portfolios (default 300, at most 2000). The same random draws are used at every rate, so the curves are comparable.
+- The table shows, per rate: the expected value of the plain sweep, the **mean**, the 5th and 95th percentile (**P5**, **P95**) of the profit per applicant, the share of portfolios that **lose money** and the share of loans that default (mean and P95).
+- It marks the best rate **by mean** and the best rate **by P5**, the one that holds up best in a bad year.
+
+The correlation does not change the expected loss, only its spread. Same applicants and same loan (the defaults of the page above), at a 30% rate:
+
+| Default correlation | Expected | Mean | Std. dev. | P5 | P95 | Portfolios that lose | Best rate by mean | Best rate by P5 |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 585 | 585 | 19 | 556 | 617 | 0.0% | 35.0% | 35.0% |
+| 0.1 | 585 | 587 | 120 | 351 | 761 | 0.3% | 35.0% | 40.0% |
+| 0.3 | 585 | 591 | 213 | 133 | 840 | 1.5% | 35.0% | 45.0% |
+
+- The mean stays at the expected value (the small differences are sampling noise) while the spread grows a lot: at 0.3 the 5th percentile is about a fifth of the mean and 1.5% of the portfolios lose money, where with independent defaults none does.
+- The tail changes the choice. At correlation 0.3 the best rate by mean is still 35%, but the rate that holds up best in a bad year moves to 45%: you give up some average profit to be less exposed.
+- The correlation is an **assumption**. A snapshot of a portfolio does not measure it; you need the default history of cohorts across years. Choose a few values and look at how the answer moves, as with the other assumptions.
+- When a loan defaults within its term follows the same monthly pattern as the plain sweep; it is not tied to the shared shock, which is a simplification. With a small pool (`--agents`), the luck of each loan matters too.
 
 ## Calibrate from your portfolio
 
@@ -115,10 +141,11 @@ On that file it prints, among other things:
 | Risk and tolerance go together (`--rho`) | Whether default is higher among those who accepted your highest rates |
 | Default rises with the rate (`--pd-sensitivity`) | Default by rate bucket, controlling for score: this slope moves the optimum the most and a single snapshot of the portfolio cannot measure it |
 | Loss given default (`--lgd`) | Recoveries on defaulted loans |
+| Defaults move together (`--default-corr`, only in `losses`) | The default history of cohorts across years: how much the default rate swings from one year to the next |
 
 ## What it does not do
 
-- It is **one period, one product**: no prepayment, refinancing, delinquency stages, or portfolio dynamics.
+- It is **one period, one product**: no prepayment, refinancing, delinquency stages, or portfolio dynamics. Simulated defaults add a shared shock for one period, not a path through time.
 - It fits your portfolio only through **aggregates by rate band** (`calibrate`, above), which leave some numbers unidentified; there is no loan-level fit.
 - Competitors do not react, and the macro rate (central bank) is an input through `--funding`, not something the model explains.
 
