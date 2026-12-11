@@ -10,6 +10,10 @@ Where the model stops. Read this before deciding anything with it.
 - **It does not model** competitors that react (competition appears only as a switching cost), seasonality or capacity limits, or churn that changes with price (retention is one constant monthly rate: see [subscriptions](subscriptions.md)) (if you can only serve 40 customers, the real optimal price may be higher).
 - **It is relative**: it compares scenarios with each other; it does not predict absolute sales.
 
+## Credit (`abs-credit`)
+
+The credit simulator is one period and one product, and every default (tolerated rate, risk, loss given default) is an assumption, not data. It has no calibration command yet. Details: [Credit](credit.md#what-it-does-not-do).
+
 ## Model limitations
 
 - Agents are synthetic and independent; WTP follows the distribution you choose (uniform by default, lognormal, segments, or your survey answers).

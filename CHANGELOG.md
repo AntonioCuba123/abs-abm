@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `abs-credit`: sweep the annual rate of a loan and mark the rate with the highest expected profit. Synthetic applicants have a rate they tolerate and a default probability; adverse selection (`--rho`), default loss (`--lgd`), a PD that rises with the rate, a legal cap (`--cap`) and a credit policy (`--max-pd`) are modeled. Library: `src/credit.js` (`sweepRates`, `evaluateRate`, `loanEconomics`, `createApplicants`). Guide: `docs/credit.md`, animation `docs/credit.gif` (scene `credit` in `tools/gifs`). All defaults are illustrative assumptions, not data.
+
 ### Docs
 - The README and the library guide now explain how to use the npm package: `npx abs-abm 49`, `npm install -g abs-abm` and `require('abs-abm')`.
 
