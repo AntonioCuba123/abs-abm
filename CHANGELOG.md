@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added (credit)
+- **`docs/credit-b2b-vehicle.md`: a worked credit case, vehicle loans to businesses.** Three exercises with the existing `abs-credit` (rate and adverse selection, loan size and loss, stress), compared by profit over the amount lent, with what the simulator does not model. It names the official sources to check (SBS, BCRP, SUNARP) as pointers only: identified, not reviewed, and no limit copied. `test/credit-b2b.test.js` pins every number and command on the page.
+
 ### Added (learning)
 - **`abs practice`: learn by doing.** Eight guided lessons (`abs practice`, `abs practice 1` ... `8`) that run the real command with a fixed seed, explain how to read the result, suggest variations and name the typical mistake: one price, a price curve, a wrong WTP assumption, spread, features and must-haves, subscriptions, loan rates and checking against reality. `test/practice.test.js` runs every command a lesson mentions and checks each claim against the output.
 

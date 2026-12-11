@@ -73,3 +73,5 @@ r.optimumAtEdge;     // true if the best rate is at the edge of the range: widen
 - It is **one period, one product**: no prepayment, refinancing, delinquency stages, or portfolio dynamics.
 - It **does not fit your portfolio**: unlike `abs learn` for prices, there is no calibration command yet.
 - Competitors do not react, and the macro rate (central bank) is an input through `--funding`, not something the model explains.
+
+A worked case with numbers, a stress test and the limits: [vehicle loans to businesses](credit-b2b-vehicle.md).
