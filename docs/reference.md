@@ -44,6 +44,7 @@ Usage:
   abs check <price> --buyers N --total M     does the simulation agree with what really happened?
   abs impact <price> --features "A,B"        which feature would add (or lose) the most buyers?
   abs learn [min max] --observed "49:31/200"   learn how much customers really pay from real results (Bayesian)
+  abs experiment <min> <max>                 how many visitors does it take to find the best price by testing it?
   abs <price> [tolerance] [options]               Evaluate one price
   abs sweep <min> <max> [--step N] [--runs N]     Sweep a price range and mark the optimum
 
@@ -65,6 +66,9 @@ Options:
   --cac N                            acquisition cost per buyer: adds LTV/CAC and the payback period (needs --churn)
   --observed "P:BUYERS/TOTAL,..."    (learn) real results: at price P, BUYERS of TOTAL people bought
   --prior-sd S                       (learn) how unsure you are about your WTP assumption: standard deviation of its log (default 0.5)
+  --visitors N                       (experiment) people who see one price each (default 2000)
+  --strategies a,b                   (experiment) thompson, epsilon-greedy, ab-test (default: all three)
+  --epsilon E  --test-share S        (experiment) random share of epsilon-greedy (0.1); share of visitors in the A/B test phase (0.25)
   --switching-cost N                 cost for someone who uses an alternative today to move to yours (adds to the price they face)
   --incumbent-share S                fraction (0-1) who use an alternative today (default 1 once --switching-cost is set)
   --incumbent-price N                what they stop paying for the alternative if they switch (lowers the price they face)
@@ -96,6 +100,7 @@ Examples:
   abs 29 --cost 6 --churn 0.05 --cac 80 --market-size 5000 --fixed-cost 20000   # subscription: LTV, payback, net profit over 12 months
   abs 49 --switching-cost 20 --incumbent-share 0.6   # 60% use an alternative and pay $20 to switch
   abs learn 30 100 --wtp 30,80 --observed "49:184/200,69:116/200" --cost 10   # what do real results say about demand and the best price?
+  abs experiment 30 80 --wtp 30,80 --visitors 2000   # compare a bandit, epsilon-greedy and an A/B test at finding the best price
   abs impact 40 --features "Feature A,Feature B" --wtp 30,80   # rank every feature by the buyers it would add or remove
   abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file
 ```

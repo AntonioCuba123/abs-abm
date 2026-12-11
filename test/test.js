@@ -1135,6 +1135,72 @@ assert.deepStrictEqual(Object.keys(computeEconomics({ price: 10, marketSize: 100
   assert.ok(fsd.readFileSync(pathd.join(root, 'README.md'), 'utf8').split('\n').length <= 200, 'the README is an entry point: keep it short and put the detail in docs/');
 }
 
+// ---- Price experiment: how long does it take to find the price by testing it? ----
+{
+  const { runPriceExperiment } = require('../src/simulation');
+  const base = { wtpRange: [30, 80], seed: 1 };
+  const E = (o = {}) => runPriceExperiment({ ...base, prices: [20, 49, 90], visitors: 1200, runs: 20, ...o });
+  const r = E();
+  assert.deepStrictEqual(r.strategies.map(x => x.name), ['thompson', 'epsilon-greedy', 'ab-test']);
+  assert.strictEqual(r.metric, 'revenue'); assert.deepStrictEqual(r.prices, [20, 49, 90]);
+  assert.deepStrictEqual(E(), r, 'reproducible');
+  // The truth: value = price x buy rate, and the best price is the argmax
+  for (const t of r.truth.prices) assert.ok(Math.abs(t.value - t.price * t.buyRate) < 0.002 * t.price, `value of $${t.price}`);
+  assert.strictEqual(r.truth.best.price, 49); assert.strictEqual(r.truth.prices.filter(t => t.nearBest).length, 1);
+  assert.ok(Math.abs(r.truth.best.value - 49 * runAbsSimulation({ price: 49, numAgents: 200000, seed: 9, wtpRange: [30, 80], agentDetailLimit: 0 }).buyCount / 200000) < 0.6, 'the truth matches an independent large cohort');
+  assert.deepStrictEqual(r.checkpoints.slice(-1), [1200]); assert.ok(r.checkpoints.every((c, i) => i === 0 || c > r.checkpoints[i - 1]));
+  for (const x of r.strategies) {
+    assert.ok(x.value <= r.truth.best.value + 1e-9 && x.pctOfBest <= 100 && x.pctOfBest > 0, `${x.name} cannot beat always charging the best price`);
+    assert.ok(Math.abs(x.lostPerVisitor - (r.truth.best.value - x.value)) < 1e-6);
+    assert.ok(x.curve.every(c => c.found >= 0 && c.found <= 1) && x.found === x.curve[x.curve.length - 1].found);
+    assert.ok(Math.abs(x.chosenShare.reduce((a, c) => a + c.share, 0) - 1) < 1e-3 && Math.abs(x.recommended.reduce((a, c) => a + c.share, 0) - 1) < 1e-3);
+  }
+  const by = n => r.strategies.find(x => x.name === n);
+  // In an easy market the bandit finds the price fast and loses little; the A/B test keeps paying for the test phase
+  assert.ok(by('thompson').found >= 0.9 && by('thompson').visitorsFor90 !== null && by('thompson').visitorsFor90 <= 1200);
+  assert.ok(by('thompson').value > by('ab-test').value && by('thompson').value >= by('epsilon-greedy').value - 0.05, 'the bandit loses less than the A/B test');
+  assert.ok(by('thompson').pctOfBest > 90 && by('thompson').shareAtNearBest > by('ab-test').shareAtNearBest);
+  // A/B test arithmetic: with 3 prices and 1200 visitors, 25% in the test = 100 visitors per price; everyone else gets the winner
+  const ab = runPriceExperiment({ ...base, prices: [20, 49, 90], visitors: 1200, runs: 10, strategies: ['ab-test'] }).strategies[0];
+  assert.ok(ab.chosenShare.every(c => c.share >= 100 / 1200 - 1e-3), 'every price got its share of the test');
+  assert.ok(Math.abs(ab.chosenShare[1].share - (100 / 1200 + 0.75 * ab.recommended[1].share)) < 2e-3, 'the winner gets the rest');
+  // More visitors: the bandit loses less per visitor
+  const lost = v => runPriceExperiment({ ...base, prices: [30, 40, 50, 60], visitors: v, runs: 20, strategies: ['thompson'] }).strategies[0].lostPerVisitor;
+  assert.ok(lost(3000) < lost(300), 'longer experiments lose less per visitor');
+  // With a cost the score is profit, and the best price moves up
+  const rev = runPriceExperiment({ ...base, prices: [30, 40, 50, 60, 70], visitors: 200, runs: 2 }), prof = runPriceExperiment({ ...base, prices: [30, 40, 50, 60, 70], visitors: 200, runs: 2, unitCost: 25 });
+  assert.strictEqual(prof.metric, 'profit'); assert.ok(prof.truth.best.price > rev.truth.best.price);
+  // Strategy selection
+  assert.deepStrictEqual(E({ strategies: ['ab-test', 'thompson'] }).strategies.map(x => x.name), ['ab-test', 'thompson']);
+  assert.ok(E({ epsilon: 0 }).strategies.find(x => x.name === 'epsilon-greedy').value > 0);
+  // Validation
+  const bad = [{ prices: [10] }, { prices: 'x' }, { prices: [10, 10] }, { prices: [10, -5] }, { prices: Array.from({ length: 51 }, (_, i) => i + 1) }, { visitors: 5 }, { visitors: 1.5 }, { runs: 0 }, { runs: 501 }, { seed: 1.5 },
+    { strategies: [] }, { strategies: ['bogus'] }, { strategies: ['thompson', 'thompson'] }, { epsilon: -1 }, { epsilon: 2 }, { testShare: 0 }, { testShare: 1.5 }, { unitCost: -1 }, { trueAgents: 10 },
+    { prices: Array.from({ length: 50 }, (_, i) => i + 10), visitors: 100000, runs: 500 }, { unitCost: 1000 }];
+  for (const o of bad) assert.throws(() => E(o), RangeError, `should reject ${JSON.stringify(o).slice(0, 70)}`);
+
+  // CLI
+  const out10 = cli('experiment', '30', '80', '--wtp', '30,80', '--seed', '1', '--visitors', '600', '--runs', '10');
+  assert.ok(out10.includes('Price experiment: 600 visitors') && out10.includes('thompson') && out10.includes('ab-test') && out10.includes('Visitors needed for 90% confidence') && out10.includes('Cost of experimenting'), out10);
+  assert.ok(cli('experiment', '30', '80', '--wtp', '30,80', '--visitors', '300', '--runs', '5', '--cost', '25', '--strategies', 'thompson').includes('profit per visitor'));
+  const js = JSON.parse(cli('experiment', '30', '80', '--wtp', '30,80', '--visitors', '300', '--runs', '5', '--format', 'json'));
+  assert.ok(Array.isArray(js.strategies) && js.truth.best.price > 0 && js.notes.length >= 1);
+  assert.strictEqual(cli('experiment', '30', '80', '--wtp', '30,80', '--visitors', '300', '--runs', '5', '--format', 'csv').split('\n')[0], 'strategy,value_per_visitor,pct_of_best,lost_per_visitor,share_at_near_best,found_by_the_end,visitors_for_90');
+  const fs10 = require('fs'), os10 = require('os'), path10 = require('path');
+  const dir10 = fs10.mkdtempSync(path10.join(os10.tmpdir(), 'abs-exp-'));
+  const cfg10 = path10.join(dir10, 'exp.json');
+  fs10.writeFileSync(cfg10, JSON.stringify({ wtp: '30,80', visitors: 250, runs: 4, strategies: ['thompson', 'ab-test'], testShare: 0.4 }));
+  const cfgOut = cli('experiment', '30', '80', '--config', cfg10, '--seed', '1');
+  assert.ok(cfgOut.includes('Price experiment: 250 visitors') && !cfgOut.includes('epsilon-greedy'), 'visitors, runs and strategies in the config');
+  fs10.rmSync(dir10, { recursive: true, force: true });
+  const failsX = (...a) => { try { cli(...a); return ''; } catch (e) { return String(e.stderr); } };
+  assert.ok(failsX('experiment', '30').includes('experiment needs <min> and <max>'));
+  assert.ok(failsX('experiment', '80', '30').includes('<max> must be greater'));
+  assert.ok(failsX('experiment', '30', '80', '--strategies', 'bogus').includes('strategies must be'));
+  assert.ok(failsX('experiment', '30', '80', '--step', '100').includes('between 2 and 50 candidate prices'));
+  assert.ok(failsX('experiment', '30', '80', '--visitors', '5').includes('invalid visitors'));
+}
+
 // WTP configurable: persona.wtpRange se respeta y config.wtpRange tiene prioridad
 const avgWith = (price, persona, extra = {}, runs = 200) => {
   let t = 0;

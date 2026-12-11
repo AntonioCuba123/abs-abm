@@ -4,13 +4,14 @@
 //   abs sweep <min> <max> [--step N] [--runs N] [options]
 const fs = require('fs');
 const path = require('path');
-const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, learnWtpScale, checkObserved, summarizeWtp } = require('./simulation');
+const { quickValidate, runMonteCarlo, sweepPrices, sensitivitySweep, featureImpact, learnWtpScale, runPriceExperiment, checkObserved, summarizeWtp } = require('./simulation');
 const { parseWtpCsv, parseGaborGranger, parseVanWestendorp } = require('./data');
 
 const USAGE = `Usage:
   abs check <price> --buyers N --total M     does the simulation agree with what really happened?
   abs impact <price> --features "A,B"        which feature would add (or lose) the most buyers?
   abs learn [min max] --observed "49:31/200"   learn how much customers really pay from real results (Bayesian)
+  abs experiment <min> <max>                 how many visitors does it take to find the best price by testing it?
   abs <price> [tolerance] [options]               Evaluate one price
   abs sweep <min> <max> [--step N] [--runs N]     Sweep a price range and mark the optimum
 
@@ -32,6 +33,9 @@ Options:
   --cac N                            acquisition cost per buyer: adds LTV/CAC and the payback period (needs --churn)
   --observed "P:BUYERS/TOTAL,..."    (learn) real results: at price P, BUYERS of TOTAL people bought
   --prior-sd S                       (learn) how unsure you are about your WTP assumption: standard deviation of its log (default 0.5)
+  --visitors N                       (experiment) people who see one price each (default 2000)
+  --strategies a,b                   (experiment) thompson, epsilon-greedy, ab-test (default: all three)
+  --epsilon E  --test-share S        (experiment) random share of epsilon-greedy (0.1); share of visitors in the A/B test phase (0.25)
   --switching-cost N                 cost for someone who uses an alternative today to move to yours (adds to the price they face)
   --incumbent-share S                fraction (0-1) who use an alternative today (default 1 once --switching-cost is set)
   --incumbent-price N                what they stop paying for the alternative if they switch (lowers the price they face)
@@ -63,6 +67,7 @@ Examples:
   abs 29 --cost 6 --churn 0.05 --cac 80 --market-size 5000 --fixed-cost 20000   # subscription: LTV, payback, net profit over 12 months
   abs 49 --switching-cost 20 --incumbent-share 0.6   # 60% use an alternative and pay $20 to switch
   abs learn 30 100 --wtp 30,80 --observed "49:184/200,69:116/200" --cost 10   # what do real results say about demand and the best price?
+  abs experiment 30 80 --wtp 30,80 --visitors 2000   # compare a bandit, epsilon-greedy and an A/B test at finding the best price
   abs impact 40 --features "Feature A,Feature B" --wtp 30,80   # rank every feature by the buyers it would add or remove
   abs sweep 20 100 --config market.json           # segments (price-sensitive, standard, premium) from a file`;
 
@@ -86,7 +91,7 @@ const num = (v, name, { integer = false, min = 0, exclusive = true } = {}) => {
 const args = process.argv.slice(2);
 const positional = [];
 const opts = {};
-const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have', '--churn', '--horizon', '--discount', '--cac', '--observed', '--prior-sd']);
+const WITH_VALUE = new Set(['--features', '--seed', '--wtp', '--cost', '--step', '--runs', '--wtp-file', '--wtp-col', '--format', '--fixed-cost', '--market-size', '--agents', '--distribution', '--config', '--wtp-grid', '--buyers', '--total', '--survey', '--switching-cost', '--incumbent-share', '--incumbent-price', '--feature-weights', '--must-have', '--churn', '--horizon', '--discount', '--cac', '--observed', '--prior-sd', '--visitors', '--strategies', '--epsilon', '--test-share']);
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -117,7 +122,7 @@ if (opts.config !== undefined) {
   }
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) fail(`${opts.config}: the config must be a JSON object`);
   const KEYS = { features: 'features', wtp: 'wtp', cost: 'cost', fixedCost: 'fixed-cost', marketSize: 'market-size', seed: 'seed', runs: 'runs',
-    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have', churn: 'churn', horizon: 'horizon', discount: 'discount', cac: 'cac', observed: 'observed', priorSd: 'prior-sd' };
+    step: 'step', format: 'format', distribution: 'distribution', smooth: 'smooth', wtpFile: 'wtp-file', wtpCol: 'wtp-col', agents: 'agents', buyers: 'buyers', total: 'total', survey: 'survey', switchingCost: 'switching-cost', incumbentShare: 'incumbent-share', incumbentPrice: 'incumbent-price', featureWeights: 'feature-weights', mustHave: 'must-have', churn: 'churn', horizon: 'horizon', discount: 'discount', cac: 'cac', observed: 'observed', priorSd: 'prior-sd', visitors: 'visitors', strategies: 'strategies', epsilon: 'epsilon', testShare: 'test-share' };
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'segments') { segments = v; continue; }
     if (k === 'wtpGrid') {
@@ -412,6 +417,36 @@ function printLearn(r) {
   console.log('This learns one number (how far WTP is from your assumption) and keeps the rest of your market as written.');
 }
 
+function printExperiment(r) {
+  const notes = ['This measures how costly and slow it is to find the price by testing, in the market you assumed: the real market may be easier or harder.'];
+  const nearPrices = r.truth.prices.filter(p => p.nearBest).map(p => '$' + p.price);
+  if (r.strategies.every(x => x.found < 0.9)) notes.push('⚠ No strategy finds a near-best price with 90% confidence in this many visitors: the best prices are too close to tell apart, or you need more visitors.');
+  if (format === 'json') { console.log(JSON.stringify({ ...r, wtp: wtpInfo, notes }, null, 2)); notes.forEach(n => console.error(n)); return; }
+  if (format === 'csv') {
+    console.log(['strategy', 'value_per_visitor', 'pct_of_best', 'lost_per_visitor', 'share_at_near_best', 'found_by_the_end', 'visitors_for_90'].join(','));
+    for (const x of r.strategies) console.log([x.name, x.value, x.pctOfBest, x.lostPerVisitor, x.shareAtNearBest, x.found, x.visitorsFor90 ?? ''].map(csvCell).join(','));
+    notes.forEach(n => console.error(n));
+    return;
+  }
+  const P = x => Math.round(x * 100) + '%';
+  console.log(`Price experiment: ${int(r.visitors)} visitors see one price each, ${r.prices.length} candidate prices (${money(Math.min(...r.prices))}–${money(Math.max(...r.prices))}), ${r.runs} simulated experiments`);
+  console.log(`Truth (${int(r.trueAgents)} simulated customers): best price $${r.truth.best.price} → ${money(r.truth.best.value)} ${r.metric} per visitor. Within 2% of the best: ${nearPrices.join(', ')}.`);
+  console.log('  ' + r.truth.prices.map(p => `$${p.price}: ${money(p.value)}${p.price === r.truth.best.price ? ' ◀' : ''}`).join(' · '));
+  const w = Math.max(8, ...r.strategies.map(x => x.name.length));
+  console.log(`  ${'Strategy'.padEnd(w)}  ${('Value/visitor').padStart(13)}  ${'Of the best'.padStart(11)}  ${'Lost/visitor'.padStart(12)}  ${'At a near-best price'.padStart(20)}  Found it by the end`);
+  for (const x of r.strategies) {
+    console.log(`  ${x.name.padEnd(w)}  ${money(x.value).padStart(13)}  ${(x.pctOfBest.toFixed(1) + '%').padStart(11)}  ${money(x.lostPerVisitor).padStart(12)}  ${P(x.shareAtNearBest).padStart(20)}  ${P(x.found)}`);
+  }
+  const cps = r.checkpoints.length > 9 ? r.checkpoints.filter((_, i) => i % Math.ceil(r.checkpoints.length / 9) === 0 || i === r.checkpoints.length - 1) : r.checkpoints;
+  console.log('Chance of recommending a near-best price after N visitors:');
+  console.log(`  ${'visitors'.padEnd(w)}  ` + cps.map(c => int(c).padStart(6)).join(''));
+  for (const x of r.strategies) console.log(`  ${x.name.padEnd(w)}  ` + cps.map(c => P(x.curve.find(k => k.visitors === c).found).padStart(6)).join(''));
+  console.log('Visitors needed for 90% confidence: ' + r.strategies.map(x => `${x.name} ${x.visitorsFor90 === null ? 'not reached' : int(x.visitorsFor90)}`).join(' · '));
+  const top = [...r.strategies].sort((a, b) => b.value - a.value)[0];
+  console.log(`Cost of experimenting: ${top.name} loses ${money(top.lostPerVisitor)} per visitor (${(100 - top.pctOfBest).toFixed(1)}%) against always charging the best price.`);
+  notes.forEach(n => console.log(n));
+}
+
 function printCheck(c) {
   const { simulated: sim, observed: obs, calibration: cal } = c;
   const { rates, ...simOut } = sim;
@@ -560,6 +595,30 @@ function main() {
       fail(e.message);
     }
     printImpact(imp);
+    return;
+  }
+
+  // ---- Subcommand: experiment (how long does it take to find the price by testing it?) ----
+  if (positional[0] === 'experiment') {
+    if (positional.length !== 3) fail('experiment needs <min> and <max> (e.g. abs experiment 30 80 --visitors 2000)');
+    const lo = num(positional[1], '<min>'), hi = num(positional[2], '<max>');
+    if (hi <= lo) fail('<max> must be greater than <min>');
+    const st = opts.step !== undefined ? num(opts.step, '--step') : (hi - lo) / 5;
+    const count = Math.floor((hi - lo) / st + 1e-9) + 1;
+    if (count < 2 || count > 50) fail(`experiment needs between 2 and 50 candidate prices (got ${count}): adjust --step`);
+    const prices = Array.from({ length: count }, (_, i) => Number((lo + i * st).toFixed(6)));
+    const visitors = opts.visitors !== undefined ? num(opts.visitors, '--visitors', { integer: true }) : undefined;
+    const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : undefined;
+    const strategies = opts.strategies !== undefined ? String(opts.strategies).split(',').map(x => x.trim()).filter(Boolean) : undefined;
+    const epsilon = opts.epsilon !== undefined ? num(opts.epsilon, '--epsilon', { exclusive: false }) : undefined;
+    const testShare = opts['test-share'] !== undefined ? num(opts['test-share'], '--test-share') : undefined;
+    let exp;
+    try {
+      exp = runPriceExperiment({ prices, visitors, runs, strategies, epsilon, testShare, unitCost, seed, persona, featuresOffered: features, wtpSamples, wtpSmoothing, wtpDistribution, segments, ...marketOpts });
+    } catch (e) {
+      fail(e.message);
+    }
+    printExperiment(exp);
     return;
   }
 
