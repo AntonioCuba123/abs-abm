@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added (credit docs)
+- **`docs/credit-stress-example.md`: a worked example of `abs-credit stress`.** Funding, defaults and collateral recovery shifted one at a time and then together, on the vehicle-loan case, with the rate that holds up and the limits. `test/credit-stress-example.test.js` pins every number, command and claim on the page, and caught a wrong sentence in the first draft.
+
 ### Added (credit)
 - **`docs/credit-b2b-vehicle.md`: a worked credit case, vehicle loans to businesses.** Three exercises with the existing `abs-credit` (rate and adverse selection, loan size and loss, stress), compared by profit over the amount lent, with what the simulator does not model. It names the official sources to check (SBS, BCRP, SUNARP) as pointers only: identified, not reviewed, and no limit copied. `test/credit-b2b.test.js` pins every number and command on the page.
 

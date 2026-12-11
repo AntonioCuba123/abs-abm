@@ -89,3 +89,5 @@ node src/credit-cli.js stress 15 70 --step 1 --funding 8 --pd 4 --lgd 0.35 --rho
 - Competitors do not react, and the macro rate (central bank) is an input through `--funding`, not something the model explains.
 
 A worked case with numbers, a stress test and the limits: [vehicle loans to businesses](credit-b2b-vehicle.md).
+
+A worked stress test, one risk at a time: [which risk hurts the most](credit-stress-example.md).
