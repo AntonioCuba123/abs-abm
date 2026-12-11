@@ -1,6 +1,6 @@
 # Using prezzio as a library
 
-Everything the command line does is available from Node.js.
+Everything the command line does is available from Node.js. Installed with `npm install prezzio`, load it with `require('prezzio')`; in the examples below, `./src/simulation` is the same module as seen from a clone of the repository.
 
 ## From code
 
