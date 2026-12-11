@@ -3,7 +3,10 @@
 ## Unreleased
 
 ### Docs
-- README section "Define who you sell to (ICP)": the three persona parameters (`wtpRange`, `featuresNeeded`, `toleranceMultiplier`) with a reproducible example and what each one really does. It documents two engine behaviors: `toleranceMultiplier` does not change the PMF Score (it only splits non-buyers between "maybe" and "no-buy"), and naming fewer than four features completes each agent with catalog features the seller does not offer. `test/icp.test.js` keeps the quoted numbers honest.
+- README section "Define who you sell to (ICP)": the three persona parameters (`wtpRange`, `featuresNeeded`, `toleranceMultiplier`) with a reproducible example and what each one really does. It documents that `toleranceMultiplier` does not change the PMF Score (it only splits non-buyers between "maybe" and "no-buy"). `test/icp.test.js` keeps the quoted numbers honest.
+
+### Fixed
+- `persona.featuresNeeded` (and segments' `featuresNeeded`) is now used exactly as given. Before, if you named fewer than 2-4 features each agent was completed with random `Feature A`-`E` that you never offer, so naming fewer features lowered the PMF (52% -> 28% with two features, even offering both). **Results change** for anyone who sets `featuresNeeded` with a fixed `seed`: the numbers move slightly (e.g. 51.58% -> 51.75% in the README example) because the random stream no longer feeds the padding. Without `featuresNeeded` nothing changes.
 
 ### Added
 - `abs-credit`: sweep the annual rate of a loan and mark the rate with the highest expected profit. Synthetic applicants have a rate they tolerate and a default probability; adverse selection (`--rho`), default loss (`--lgd`), a PD that rises with the rate, a legal cap (`--cap`) and a credit policy (`--max-pd`) are modeled. Library: `src/credit.js` (`sweepRates`, `evaluateRate`, `loanEconomics`, `createApplicants`). Guide: `docs/credit.md`, animation `docs/credit.gif` (scene `credit` in `tools/gifs`). All defaults are illustrative assumptions, not data.

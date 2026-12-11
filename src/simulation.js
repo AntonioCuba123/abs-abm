@@ -341,20 +341,13 @@ function runAbsSimulation(config = {}) {
       wtp = rangeDist.draw(rng);
     }
 
-    // Features needed: the ICP's if any; otherwise 2-4 random ones from the catalog
+    // Features needed: the ICP's, as given; otherwise 2-4 random ones from the catalog
     let featuresNeeded;
     const needed = seg?.featuresNeeded ?? personaFeatures;
     if (needed && needed.length > 0) {
+      // Exactly what the ICP says it needs. (Older versions padded it with random catalog
+      // features the seller never offers, which lowered coverage just for naming fewer features.)
       featuresNeeded = [...needed];
-      // If the ICP defines few features, they are completed with others from the catalog
-      if (featuresNeeded.length < 2 + Math.floor(rng() * 3)) {
-        const shuffled = shuffle(FEATURE_POOL, rng);
-        for (let j = 0; j < 2 + Math.floor(rng() * 3); j++) {
-          if (!featuresNeeded.includes(shuffled[j])) {
-            featuresNeeded.push(shuffled[j]);
-          }
-        }
-      }
     } else {
       const numFeaturesNeeded = 2 + Math.floor(rng() * 3); // 2, 3 o 4 features
       featuresNeeded = shuffle(FEATURE_POOL, rng).slice(0, numFeaturesNeeded);
