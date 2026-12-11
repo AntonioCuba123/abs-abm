@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>abs-abm · Ensaya el precio antes de cambiarlo</title>
+<meta name="description" content="Simulador de precios con clientes sintéticos. Mira quién compraría a cada precio, qué precio deja más ingresos y más beneficio, y qué supuestos debes validar.">
+<meta name="color-scheme" content="dark light">
+<style>
+:root{--bg:#111;--fg:#ececec;--mut:#9a9a9a;--line:#2a2a2a;--card:#181818;--acc:#3ddc84;--warn:#f5b942}
+@media (prefers-color-scheme:light){:root{--bg:#fafaf8;--fg:#161616;--mut:#5c5c5c;--line:#dcdcd6;--card:#fff;--acc:#117a3d;--warn:#8a5a00}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:0 20px}
+a{color:var(--acc)}
+a:focus-visible,summary:focus-visible,iframe:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+header{padding:56px 0 24px}
+.kicker{font:600 13px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+h1{font-size:clamp(32px,6vw,56px);line-height:1.08;margin:14px 0 16px;letter-spacing:-.02em}
+.lead{font-size:clamp(18px,2.4vw,21px);color:var(--mut);max-width:44em;margin:0 0 24px}
+.cta{display:inline-block;background:var(--acc);color:#04130a;font-weight:700;padding:13px 22px;border-radius:10px;text-decoration:none}
+@media (prefers-color-scheme:light){.cta{color:#fff}}
+.cta.ghost{background:none;color:var(--fg);border:1px solid var(--line);margin-left:8px}
+.fig{margin:8px 0 8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.fig iframe{display:block;width:100%;height:clamp(600px,80vw,720px);border:0}
+@media (max-width:600px){.fig iframe{height:740px}}
+.cap{font-size:14px;color:var(--mut);margin:8px 2px 0}
+section{padding:44px 0 4px}
+h2{font-size:clamp(24px,3.6vw,32px);line-height:1.2;margin:0 0 16px;letter-spacing:-.01em}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.card h3{margin:0 0 8px;font-size:18px}
+.card p{margin:0;color:var(--mut);font-size:16px}
+.warn{border-left:4px solid var(--warn);background:var(--card);padding:16px 20px;border-radius:0 12px 12px 0}
+.warn strong{color:var(--warn)}
+video{width:100%;border-radius:12px;border:1px solid var(--line);background:#000}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
+footer{padding:48px 0 56px;color:var(--mut);font-size:14px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="kicker">abs-abm · simulador de precios</div>
+  <h1>Ensaya el precio antes de cambiarlo</h1>
+  <p class="lead">Poner un precio es barato de cambiar y caro de equivocar. abs-abm crea clientes simulados y te muestra quién compraría a cada precio, cuál deja más ingresos, cuál más beneficio y qué supuestos tendrías que validar con clientes reales.</p>
+  <a class="cta" href="#contacto">Quiero probarlo con mi caso</a>
+  <a class="cta ghost" href="https://github.com/AntonioCuba123/abs-abm">Ver el código</a>
+</header>
+
+<div class="fig">
+  <iframe id="fig" title="Máquina clasificadora: cada moneda es un cliente simulado; el precio cambia con el cursor y las monedas caen en compra, quizá o no compra" src="figura.html" loading="lazy"></iframe>
+</div>
+<p class="cap">Cada moneda es un cliente: su tamaño es lo máximo que pagaría. Mueve el cursor (o desliza en el móvil) para cambiar el precio. Los números vienen del motor real de abs-abm, no de una animación inventada.</p>
+
+<section>
+  <h2>Qué te dice</h2>
+  <div class="grid">
+    <div class="card"><h3>El precio que más deja</h3><p>Compara ingresos y beneficio a lo largo de una rampa de precios, con tus costos: punto de equilibrio y retorno de la inversión.</p></div>
+    <div class="card"><h3>Qué funcionalidad mueve la compra</h3><p>Prueba qué pasa si una función falta o sobra, y cuánto cambia la decisión de cada cliente.</p></div>
+    <div class="card"><h3>Cuánto te equivocaste</h3><p>Contrasta la simulación con ventas reales y calibra los supuestos. También calcula cuántos visitantes necesita una prueba de precios.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Cómo decide cada cliente</h2>
+  <p>Cada cliente simulado tiene una disposición a pagar, unas funciones que necesita y una tolerancia. <strong>Compra</strong> si el precio no supera lo que pagaría y la oferta cubre lo que necesita (al menos la mitad por defecto). Si se pasa poco o le falta poco, queda en <strong>quizá</strong>. Si no, <strong>no compra</strong>. Una función imprescindible que falta descarta la compra.</p>
+</section>
+
+<section>
+  <h2>En 40 segundos</h2>
+  <video controls preload="metadata" playsinline>
+    <source src="abs-abm-es-40s.mp4" type="video/mp4">
+    <track kind="subtitles" src="abs-abm-es-40s.vtt" srclang="es" label="Español" default>
+  </video>
+</section>
+
+<section>
+  <h2>Lo que esto no es</h2>
+  <p class="warn"><strong>No es un estudio de mercado.</strong> Los clientes son sintéticos y su disposición a pagar es <em>tu supuesto</em> (por defecto, entre $30 y $80), no un comportamiento medido. Sirve para explorar escenarios y decidir qué validar con clientes reales, no para sustituir esa validación.</p>
+</section>
+
+<section>
+  <h2>Pruébalo ahora</h2>
+  <p>El paquete aún no está publicado en npm. Clona el repositorio (Node.js 14 o superior, sin dependencias):</p>
+<pre>git clone https://github.com/AntonioCuba123/abs-abm
+cd abs-abm
+node src/cli.js 49 --seed 8</pre>
+</section>
+
+<section id="contacto">
+  <h2>¿Tienes un precio que decidir?</h2>
+  <p>Cuéntame tu caso (qué vendes, a qué precio, qué estás pensando cambiar) en una issue pública del repositorio. No pongas datos privados: la issue la ve cualquiera.</p>
+  <a class="cta" href="https://github.com/AntonioCuba123/abs-abm/issues/new?title=Quiero%20probar%20abs-abm%20con%20mi%20caso&amp;body=Qu%C3%A9%20vendo%3A%0APrecio%20actual%3A%0AQu%C3%A9%20estoy%20pensando%20cambiar%3A%0A">Abrir una issue en GitHub</a>
+</section>
+
+<footer>
+  Licencia <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/LICENSE">MIT</a> ·
+  <a href="https://github.com/AntonioCuba123/abs-abm">Código</a> ·
+  <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/limitations.md">Limitaciones</a> ·
+  <a href="https://github.com/AntonioCuba123/abs-abm/blob/main/docs/assumptions.md">Supuestos</a>
+</footer>
+</main>
+<script>
+if (matchMedia('(prefers-color-scheme: light)').matches) document.getElementById('fig').src = 'figura-claro.html';
+</script>
+</body>
+</html>
