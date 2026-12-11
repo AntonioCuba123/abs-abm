@@ -58,6 +58,20 @@ r.optimumAtEdge;     // true if the best rate is at the edge of the range: widen
 
 `createApplicants`, `evaluateRate` and `loanEconomics` are also exported.
 
+## Stress: which rate holds up
+
+The best rate under your base assumptions can lose money if conditions get worse. `stress` runs the same sweep under worse assumptions and finds the rate that still earns money in all of them:
+
+```bash
+node src/credit-cli.js stress 15 70 --step 1 --funding 8 --pd 4 --lgd 0.35 --rho 0.5 --seed 42
+```
+
+- Each scenario is a **shift of your own assumptions**, not a set of invented values. The presets `adverse` and `severe` (`--scenarios adverse,severe`, the default) are **illustrative**: funding +3 and +6 points, default probability x2 and x3.75, LGD +0.15 and +0.30, rho +0.2 and +0.4. Replace them with what you actually fear:
+  `--scenario "fuel:funding=+2,pd=x1.5"` (`+3` adds points, `x2` multiplies, `0.5` with no sign sets the value; the option repeats).
+- The table shows the profit per applicant of every rate in every scenario, the **best worst case** and the **least regret**, like `--wtp-grid` does for a price.
+- If no rate earns money in every scenario, it says so: "no rate holds up". The least-regret rate is then not a recommendation to lend. A rate with a worst profit of 0 is only the rate nobody accepts.
+- A stress test shows how much the answer moves, not what will happen. It changes funding, risk, loss and adverse selection together; it does not model sectors, customers' revenue or defaults that move together.
+
 ## What you are assuming, and what to verify
 
 | Assumption | Verify with |

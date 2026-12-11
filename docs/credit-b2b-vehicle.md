@@ -72,6 +72,12 @@ Repeat with `--amount 160000 --lgd 0.35` and `--amount 140000 --lgd 0.25`:
 node src/credit-cli.js 10 35 --step 1 --amount 160000 --term 48 --funding 14 --pd 15 --lgd 0.65 --opex 2500 --rmax 12,35 --rho 0.9 --seed 42
 ```
 
+The three scenarios in one command, with the rate that holds up across them (the `adverse` and `severe` presets are exactly these shifts):
+
+```bash
+node src/credit-cli.js stress 10 35 --step 1 --amount 160000 --term 48 --funding 8 --pd 4 --lgd 0.35 --opex 2500 --rmax 12,35 --rho 0.5 --seed 42
+```
+
 A defensive response to the severe case: a smaller loan, a lower assumed loss (a better guarantee) and a cap on the risk you accept: `--amount 140000 --lgd 0.55 --max-pd 8`.
 
 | Scenario | Best rate | Approved | Take-up | PD of booked | Profit per applicant | Profit / amount |

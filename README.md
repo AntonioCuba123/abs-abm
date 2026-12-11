@@ -142,6 +142,7 @@ The same ICP across prices (all four features offered): **$79 → 71%**, **$99 �
 | What if customers use an alternative today? | `abs 49 --switching-cost 20 --incumbent-share 0.6` | [The market](docs/market.md) |
 | What is a subscriber worth? | `abs 29 --cost 6 --churn 0.05 --cac 80` | [Subscriptions](docs/subscriptions.md) |
 | Which annual rate earns the most on a loan? | `abs-credit 15 70 --cap 36` | [Credit](docs/credit.md) |
+| Which loan rate survives worse conditions? | `abs-credit stress 15 70` | [Credit](docs/credit.md) |
 | What do I lose if my riskiest applicants tolerate the highest rates? | `abs-credit 15 70 --rho 0.8` (vs `--rho 0`) | [Credit](docs/credit.md) |
 | What if I reject risky applicants or have a legal cap? | `abs-credit 15 70 --max-pd 8 --cap 36` | [Credit](docs/credit.md) |
 | Use it from Node.js | `quickValidate`, `sweepPrices`, … | [Library](docs/library.md) |
