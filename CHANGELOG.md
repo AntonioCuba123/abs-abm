@@ -5,6 +5,10 @@
 ### New
 - **`tools/anchors/anchors.js`**: turns a JSON or CSV file of observed shelf prices into an `abs --config` file, offline: `--use incumbent` (median price of comparable products as `incumbentPrice`) or `--use wtp-grid` (P10-P90, P25-P75, P50-P90 scenarios for `--wtp-grid`). Reads sizes from product names, drops ambiguous packs, keeps the latest snapshot per product and store.
 
+### Docs
+- **README restructured**: the README is now a short entry point (what it is, a 30-second try, a five-step flow, a "which command do I use?" table, and what it does not do). The detail moved to guides in `docs/`: concepts, pricing, calibration, the market, subscriptions, library, reference (with the generated `abs --help`), assumptions (what you assume with each command and how to verify it), limitations and development. Only the main GIFs are shown; the others stay in `docs/`.
+- A test checks that every link, image and anchor in the README and the guides resolves, that `docs/reference.md` matches `abs --help`, and that the README stays under 200 lines.
+
 ## 2.9.0
 
 ### New
