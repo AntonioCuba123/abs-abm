@@ -1,36 +1,47 @@
 #!/usr/bin/env node
 // CLI: abs-credit <min%> <max%> [options]   sweep annual rates and mark the most profitable one
 const { sweepRates, DEFAULTS } = require('./credit');
+const style = require('./style');
+style.install();
 
 const USAGE = `Usage: abs-credit <min> <max> [options]      rates in % per year, e.g. abs-credit 15 70
+Defaults are ASSUMPTIONS: replace them with your portfolio.
 
-Options (defaults are ASSUMPTIONS: replace them with your portfolio):
-  --step N              step in percentage points (default 1)
+THE LOAN
   --amount N            loan principal (default ${DEFAULTS.amount})
   --term N              months (default ${DEFAULTS.termMonths})
   --funding N           annual cost of funds, % (default ${DEFAULTS.fundingCost * 100})
   --opex N              cost per loan granted (default ${DEFAULTS.opexPerLoan})
   --lgd N               loss given default, 0-1 (default ${DEFAULTS.lgd})
+
+THE APPLICANTS
   --rmax MIN,MAX        annual rates (%) applicants would accept (default ${DEFAULTS.rmaxRange.map(x => x * 100)})
   --pd N                median 12-month default probability, % (default ${DEFAULTS.pdMedian * 100})
   --pd-sigma N          dispersion of risk across applicants (default ${DEFAULTS.pdSigma})
   --rho N               0-1: risky applicants tolerate higher rates (adverse selection; default ${DEFAULTS.rho})
   --pd-sensitivity N    relative rise of PD per +10pp of rate (default ${DEFAULTS.pdSensitivity})
+
+CREDIT POLICY
   --max-pd N            policy: reject applicants with PD above this, % (default: approve all)
   --cap N               legal maximum rate, % (the sweep stops there)
+
+RUN AND OUTPUT
+  --step N              step in percentage points (default 1)
   --market-size N       applicants per period: adds total profit
   --agents N            applicants per simulated pool (default ${DEFAULTS.numAgents})
   --runs N              independent pools to average (default 20)
   --seed N              reproducible result
-  --format table|json   output (default table)`;
+  --format table|json   output (default table)
 
-function fail(msg) { console.error((msg ? msg + '\n' : '') + USAGE); process.exit(1); }
+  --no-color            plain text, no green (also: NO_COLOR=1; already plain when piped or with --format json)`;
+
+function fail(msg) { if (msg) console.error(style.colorFor(process.stderr) ? style.red(msg) : msg); console.error(USAGE); process.exit(1); }
 
 const WITH_VALUE = new Set(['--step', '--amount', '--term', '--funding', '--opex', '--lgd', '--rmax', '--pd', '--pd-sigma', '--rho', '--pd-sensitivity', '--max-pd', '--cap', '--market-size', '--agents', '--runs', '--seed', '--format']);
-const args = process.argv.slice(2), pos = [], o = {};
+const args = style.consume(process.argv.slice(2)), pos = [], o = {};
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  if (a === '-h' || a === '--help') { console.log(USAGE); process.exit(0); }
+  if (a === '-h' || a === '--help') { console.log(style.helpText(USAGE)); process.exit(0); }
   if (WITH_VALUE.has(a)) { if (args[i + 1] === undefined) fail(`Missing value for ${a}`); o[a.slice(2)] = args[++i]; }
   else if (a.startsWith('--')) fail(`Unknown option: ${a}`);
   else pos.push(a);
@@ -56,6 +67,7 @@ if (o.cap !== undefined) opts.rateCap = pct(o.cap, '--cap');
 if (o['market-size'] !== undefined) opts.marketSize = n(o['market-size'], '--market-size');
 if (o.agents !== undefined) opts.numAgents = n(o.agents, '--agents');
 if (o.seed !== undefined) opts.seed = n(o.seed, '--seed');
+if (o.format === 'json') style.setPlain(true); // machine output: never color
 
 let res;
 try { res = sweepRates(min, max, opts); } catch (e) { fail(e.message); }

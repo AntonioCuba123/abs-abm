@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed (the command line)
+- **Green terminal style.** In a terminal the output is green, the optimum markers and the key lines are brighter, and `--help` opens with an ASCII banner. It is only used when it is safe: never when the output is piped, never with `--format json` or `csv`, and `--no-color` or `NO_COLOR` turn it off (`--color` or `FORCE_COLOR` force it). Piped output is byte-for-byte what it was (checked against `main` on nine commands), so scripts and agents are unaffected. New `src/style.js`, no dependencies; `test/style.test.js`.
+- **`--help` is organized in sections** (commands, the customers, features, competition, your business, options for one command, run and output, examples) in both `abs` and `abs-credit`. Every option is still there; `docs/reference.md` is regenerated.
+
 ### Added (agents)
 - `prezzio-mcp` (`src/mcp.js`): a Model Context Protocol server over stdio, no dependencies, with the tools `price_sweep`, `price_check` and `rate_sweep`. The user's assumptions are required inputs and are echoed in every answer, so an agent has to ask for them instead of inventing them. `test/mcp.test.js` runs it for real.
 - `AGENTS.md` (and a `CLAUDE.md` that imports it) for agents that only have a terminal, and `docs/agents.md` with how to connect Claude, Cursor and opencode, and what Devin and ChatGPT can and cannot do.
