@@ -8,6 +8,9 @@
 ### Added (credit)
 - **`docs/credit-b2b-vehicle.md`: a worked credit case, vehicle loans to businesses.** Three exercises with the existing `abs-credit` (rate and adverse selection, loan size and loss, stress), compared by profit over the amount lent, with what the simulator does not model. It names the official sources to check (SBS, BCRP, SUNARP) as pointers only: identified, not reviewed, and no limit copied. `test/credit-b2b.test.js` pins every number and command on the page.
 
+### Changed (credit docs)
+- **`docs/credit-b2b-vehicle.md`: the official sources were read, and the page says which parts.** Each source now lists what was read and what was not. Two findings change the guidance: Law 31143 applies the BCRP maximum rate exclusively to consumer credit and to small and micro business credit, so it may not cover a vehicle loan to a larger company; and the credit-risk regulation lists the supervised financial companies, not lending companies registered only for money-laundering prevention. A note says the model-risk regulation defines a model broadly. Still no limit or figure copied; the test checks it.
+
 ### Added (MCP)
 - **`rate_stress`, the MCP tool for `abs-credit stress`.** Same required assumptions as `rate_sweep`, plus your own `scenarios` (shifts with `add`, `mul` or `set`) or the illustrative `presets`. The answer gives each scenario's best rate, the profit of every rate in every scenario, the best worst case (null when no rate earns money in all of them) and the least regret, and flags the presets as the tool's choice, not the user's. `rate_sweep` and `rate_stress` share one input parser.
 
