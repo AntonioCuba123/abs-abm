@@ -95,6 +95,7 @@ Eight short lessons: one price, a price curve, a wrong assumption, how sure a nu
 - **Node.js 14 or newer.** No dependencies to install: the package has none.
 - **Not on npm yet.** Clone the repository and run the scripts from it: `node src/cli.js` (price), `node src/credit-cli.js` (loan rate) and `node src/mcp.js` (agents).
 - **Shorter commands.** `npm link` inside the clone installs `prezzio` and `abs` (price), `prezzio-credit` and `abs-credit` (loan rate) and `prezzio-mcp` (agent server).
+- **PowerShell.** Through the `npm link` commands, an unquoted list such as `--wtp 100,300` reaches the program separated by a space. Ranges (`--wtp`, `--rmax`) and the lists `--observed`, `--strategies` and `--scenarios` accept a comma or a space. For `--features`, `--must-have`, `--feature-weights`, `--scenario` and `--wtp-grid`, whose items may contain spaces or a `;`, put the value in quotes: `abs 5 --features "a,b,c"`.
 - **Runs locally.** The engine makes no network calls and your assumptions never leave your machine. A run with 5 scenarios, 26 rates and 20 replicas each takes a few seconds on a laptop.
 
 ![Terminal: clone the repository and run the first command](docs/install.gif)

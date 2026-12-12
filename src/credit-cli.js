@@ -140,7 +140,7 @@ function parseScenario(text) {
 }
 
 function runStress() {
-  const names = o.scenarios !== undefined ? o.scenarios.split(',').map(x => x.trim()).filter(Boolean) : [];
+  const names = o.scenarios !== undefined ? o.scenarios.trim().split(/[,\s]+/).map(x => x.trim()).filter(Boolean) : [];
   const custom = (o.scenarioList || []).map(parseScenario);
   const scenarios = [...names, ...custom];
   if (!scenarios.length) scenarios.push('adverse', 'severe');

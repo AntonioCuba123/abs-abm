@@ -7,7 +7,7 @@ module.exports = function learn(ctx, printers) {
   const { printLearn } = printers;
   if (positional.length !== 1 && positional.length !== 3) fail('learn needs --observed and, to predict other prices, <min> <max> (e.g. abs learn 30 100 --observed "49:31/200")');
   if (opts.observed === undefined) fail('learn needs --observed "PRICE:BUYERS/TOTAL,..." (e.g. --observed "49:31/200,59:22/190")');
-  const observations = String(opts.observed).split(',').map(x => x.trim()).filter(Boolean).map(item => {
+  const observations = String(opts.observed).trim().split(/[,\s]+/).map(x => x.trim()).filter(Boolean).map(item => {
     const m = /^(\d+(?:\.\d+)?):(\d+)\/(\d+)$/.exec(item);
     if (!m) fail(`--observed: "${item}" is not PRICE:BUYERS/TOTAL (e.g. "49:31/200")`);
     return { price: Number(m[1]), buyers: Number(m[2]), total: Number(m[3]) };
