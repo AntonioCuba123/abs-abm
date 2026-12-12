@@ -14,7 +14,7 @@ module.exports = function experiment(ctx, printers) {
   const prices = Array.from({ length: count }, (_, i) => Number((lo + i * st).toFixed(6)));
   const visitors = opts.visitors !== undefined ? num(opts.visitors, '--visitors', { integer: true }) : undefined;
   const runs = opts.runs !== undefined ? num(opts.runs, '--runs', { integer: true }) : undefined;
-  const strategies = opts.strategies !== undefined ? String(opts.strategies).split(',').map(x => x.trim()).filter(Boolean) : undefined;
+  const strategies = opts.strategies !== undefined ? String(opts.strategies).trim().split(/[,\s]+/).map(x => x.trim()).filter(Boolean) : undefined;
   const epsilon = opts.epsilon !== undefined ? num(opts.epsilon, '--epsilon', { exclusive: false }) : undefined;
   const testShare = opts['test-share'] !== undefined ? num(opts['test-share'], '--test-share') : undefined;
   let exp;

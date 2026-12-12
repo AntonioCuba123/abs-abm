@@ -1237,6 +1237,15 @@ assert.throws(() => quickValidate(49, 15, { wtpRange: [5, 5] }), RangeError);
   const rc = creditCli('15', '30', '--step', '5', '--funding', '8', '--lgd', '0.6', '--rmax', '20,60', '--agents', '200', '--runs', '2', '--seed', '1', '--format', 'json');
   const rs = creditCli('15', '30', '--step', '5', '--funding', '8', '--lgd', '0.6', '--rmax', '20 60', '--agents', '200', '--runs', '2', '--seed', '1', '--format', 'json');
   assert.strictEqual(rs, rc, '--rmax "20 60" equals --rmax 20,60');
+  const lc = cli('learn', '--observed', '3:30/100,5:20/100', '--wtp', '3,8', '--seed', '1', '--format', 'json');
+  const ls = cli('learn', '--observed', '3:30/100 5:20/100', '--wtp', '3,8', '--seed', '1', '--format', 'json');
+  assert.strictEqual(ls, lc, '--observed accepts a space between observations');
+  const ec = cli('experiment', '3', '8', '--wtp', '3,8', '--strategies', 'thompson,ab-test', '--visitors', '300', '--seed', '1', '--format', 'json');
+  const es = cli('experiment', '3', '8', '--wtp', '3,8', '--strategies', 'thompson ab-test', '--visitors', '300', '--seed', '1', '--format', 'json');
+  assert.strictEqual(es, ec, '--strategies accepts a space');
+  const sc = creditCli('stress', '15', '30', '--step', '5', '--agents', '100', '--runs', '1', '--scenarios', 'adverse,severe', '--seed', '1', '--format', 'json');
+  const ss = creditCli('stress', '15', '30', '--step', '5', '--agents', '100', '--runs', '1', '--scenarios', 'adverse severe', '--seed', '1', '--format', 'json');
+  assert.strictEqual(ss, sc, '--scenarios accepts a space');
 }
 
 console.log(`OK (Mean PMF at $50: ${mid.toFixed(1)}%)`);
