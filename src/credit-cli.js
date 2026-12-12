@@ -85,7 +85,7 @@ if (o.term !== undefined) opts.termMonths = n(o.term, '--term');
 if (o.funding !== undefined) opts.fundingCost = pct(o.funding, '--funding');
 if (o.opex !== undefined) opts.opexPerLoan = n(o.opex, '--opex');
 if (o.lgd !== undefined) opts.lgd = n(o.lgd, '--lgd');
-if (o.rmax !== undefined) { const p = o.rmax.split(',').map(x => Number(x) / 100); if (p.length !== 2) fail('--rmax needs MIN,MAX'); opts.rmaxRange = p; }
+if (o.rmax !== undefined) { const p = o.rmax.trim().split(/[,\s]+/).map(x => Number(x) / 100); if (p.length !== 2) fail('--rmax needs MIN,MAX'); opts.rmaxRange = p; }
 if (o.pd !== undefined) opts.pdMedian = pct(o.pd, '--pd');
 if (o['pd-sigma'] !== undefined) opts.pdSigma = n(o['pd-sigma'], '--pd-sigma');
 if (o.rho !== undefined) opts.rho = n(o.rho, '--rho');

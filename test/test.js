@@ -1227,4 +1227,16 @@ assert.deepStrictEqual(viaConfig, viaOnlyConfig, 'config.wtpRange tiene priorida
 assert.throws(() => quickValidate(49, 15, { wtpRange: [80, 30] }), RangeError);
 assert.throws(() => quickValidate(49, 15, { wtpRange: [5, 5] }), RangeError);
 
+// A range may come as "100,300" or "100 300": PowerShell joins an unquoted 100,300 with a space
+{
+  const withComma = cli('sweep', '80', '120', '--step', '20', '--wtp', '100,300', '--cost', '60', '--seed', '1', '--format', 'json');
+  const withSpace = cli('sweep', '80', '120', '--step', '20', '--wtp', '100 300', '--cost', '60', '--seed', '1', '--format', 'json');
+  assert.strictEqual(withSpace, withComma, '--wtp "100 300" equals --wtp 100,300');
+  assert.throws(() => cli('sweep', '80', '120', '--wtp', '100 300 500'), /--wtp must be MIN,MAX/);
+  const creditCli = (...x) => execFileSync(process.execPath, [require('path').join(__dirname, '..', 'src', 'credit-cli.js'), ...x], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const rc = creditCli('15', '30', '--step', '5', '--funding', '8', '--lgd', '0.6', '--rmax', '20,60', '--agents', '200', '--runs', '2', '--seed', '1', '--format', 'json');
+  const rs = creditCli('15', '30', '--step', '5', '--funding', '8', '--lgd', '0.6', '--rmax', '20 60', '--agents', '200', '--runs', '2', '--seed', '1', '--format', 'json');
+  assert.strictEqual(rs, rc, '--rmax "20 60" equals --rmax 20,60');
+}
+
 console.log(`OK (Mean PMF at $50: ${mid.toFixed(1)}%)`);
