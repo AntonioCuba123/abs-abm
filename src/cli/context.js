@@ -14,7 +14,7 @@ function buildContext({ positional, opts, segments }) {
   }
   let wtpRange;
   if (opts.wtp !== undefined) {
-    wtpRange = opts.wtp.split(',').map(Number);
+    wtpRange = opts.wtp.trim().split(/[,\s]+/).map(Number); // PowerShell turns an unquoted 100,300 into "100 300"
     if (wtpRange.length !== 2 || !wtpRange.every(Number.isFinite) || wtpRange[0] < 0 || wtpRange[0] >= wtpRange[1]) {
       fail('--wtp must be MIN,MAX with 0 <= MIN < MAX (e.g. --wtp 100,300)');
     }
